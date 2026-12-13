@@ -1,0 +1,13 @@
+{
+  "sharing_mode": "vpn_adapter",
+  "source_adapter": "",
+  "vpn_adapter": "",
+  "hotspot_adapter": "",
+  "hotspot_ssid": "VPNShare",
+  "hotspot_password": "ChangeMe123!",
+  "auto_start_hotspot": true,
+  "use_system_proxy": true,
+  "proxy_host": "",
+  "proxy_port": 0,
+  "relay_port": 8888
+}

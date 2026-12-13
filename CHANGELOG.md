@@ -1,0 +1,87 @@
+# Changelog
+
+All notable changes to **Aelivrya** (formerly VPNShare). The format follows
+[Keep a Changelog](https://keepachangelog.com/), and this project uses
+[semantic versioning](https://semver.org/).
+
+## [0.3.0] — unreleased
+
+### Changed
+
+- **Renamed the project to Aelivrya**, tagline *"VPN Share — your tunnel, everywhere."*
+  - Application window title, header wordmark and accent colour
+  - Executable name: `Aelivrya.exe`
+  - Log files: `aelivrya_*.log`
+  - Default hotspot SSID: `Aelivrya`
+  - Firewall rule: `Aelivrya Proxy Relay` (the old `VPNShare Proxy Relay` rule is
+    removed automatically if a previous build left one behind)
+- Added a **"Created by @amirmff"** credit line in the app footer.
+
+### Fixed
+
+- **"Stop sharing" left the Mobile Hotspot broadcasting in *System proxy* mode.**
+  `SharingController.stop()` only called `stop_hotspot()` when the mode was *not*
+  `system_proxy`, so in proxy mode the relay and firewall rule were torn down but the
+  hotspot kept running. The controller now tracks whether *it* started the hotspot
+  (`_hotspot_started_by_app`) and stops it in both modes. A hotspot the user turned on
+  manually is still left alone, and that case is logged explicitly.
+
+- **The stop result was never verified.** `stop_hotspot()` reported `STOPPED_OK`
+  unconditionally, including when nothing had been stopped. It now returns a bool,
+  polls `TetheringOperationalState` until Windows reports `Off` (tethering teardown is
+  asynchronous), and the UI reports honestly when the hotspot is still up instead of
+  claiming success.
+
+- **Stop fired one `StopTetheringAsync` per network profile.** Tethering state is
+  machine-wide, so every profile's manager reports `On`; stopping now takes a single
+  call (10 calls / ~5s → 1 call / ~3.6s).
+
+## [0.2.0] — unreleased
+
+Fixes found by running the app end to end and reading the code against the real Windows APIs.
+
+### Fixed
+
+- **Proxy mode crashed on Start sharing** (`NameError: name '_run_powershell' is not defined`).
+  `src/firewall.py` imported `run_powershell` but called `_run_powershell`, so the relay's
+  firewall rule was never created and sharing aborted. Both `open_relay_port()` and
+  `close_relay_port()` were affected — the latter would also have failed on Stop.
+
+- **Hotspot SSID always logged as `(unknown SSID)`.** The code called
+  `GetCurrentAccessPointConfigurationAsync()`, which does not exist on
+  `NetworkOperatorTetheringManager`. The resulting exception was swallowed, so the SSID was
+  always empty. Replaced with the synchronous `GetCurrentAccessPointConfiguration()` in all
+  three places that need it (`get_hotspot_status`, `start_hotspot`, `start_hotspot_from_adapter`).
+
+- **SSID/password changes were reported as failures even when they worked.**
+  `ConfigureAccessPointAsync` returns an `IAsyncOperation<T>` that PowerShell 5.1 cannot
+  marshal — it arrives as a bare `__ComObject`. Windows still applies the request. The app
+  now verifies by reading the settings back instead of trusting the return code, and only
+  warns when the value really did not change.
+
+- **VPN mode aborted if the hotspot config call failed.** In `start_hotspot_from_adapter` the
+  same call was unguarded, so an unavoidable PowerShell limitation made the whole start fail.
+  It is now wrapped and treated as best-effort.
+
+- **Removed a fake "registry fallback".** The app wrote
+  `HKCU:\Software\Microsoft\OS\Settings\Networks\WiFiHotSpot` and claimed it saved the hotspot
+  settings. That key does not exist on Windows and is not read by anything. Removed.
+
+### Added
+
+- Single-file executable build (`build.ps1`, PyInstaller, `--uac-admin`, `--collect-all customtkinter`).
+- GitHub Actions workflow that builds the exe on tag pushes and attaches it to the release.
+- `requirements-dev.txt` for build-time dependencies.
+
+### Changed
+
+- Frozen-build support: `src.APP_ROOT` resolves to the executable's folder when frozen, so
+  `config.json` and `logs\` stay next to the exe instead of disappearing into PyInstaller's
+  temporary extraction directory. `src/admin.py` re-launches the executable directly when frozen.
+- Hotspot config failures are logged as one actionable line (with the SSID actually in use)
+  instead of a multi-line PowerShell stack trace.
+
+## [0.1.0] — upstream
+
+Initial version by [Unteonm](https://github.com/Unteonm/VPNShare): admin GUI that creates a
+Mobile Hotspot from a selected VPN profile, with adapter diagnostics and shareable logs.
