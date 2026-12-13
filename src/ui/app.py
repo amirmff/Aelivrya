@@ -27,7 +27,7 @@ INSET = "#1c2030"
 BORDER = "#242a3a"
 TEXT = "#e7e9f0"
 MUTED = "#98a2b6"
-DIM = "#6b7488"
+DIM = "#8a93a8"       # 5.75:1 on card (was 3.78:1)
 ACCENT = "#a78bfa"
 OK = "#22c55e"
 WARN = "#fbbf24"
@@ -53,6 +53,7 @@ class AelivryaApp(ctk.CTk):
         self._log_flush_scheduled = False
 
         self._build_ui()
+        self._wire_focus()
         set_ui_callback(self._append_log)
         self._refresh_adapters()
         self._load_config_to_ui()
@@ -63,12 +64,13 @@ class AelivryaApp(ctk.CTk):
     def _build_ui(self) -> None:
         self.configure(fg_color=BG)
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(5, weight=1, minsize=160)
+        self.grid_rowconfigure(6, weight=1, minsize=160)
 
         self._build_header()
         self._build_mode_switch()
         self._build_connection_card()
         self._build_hotspot_card()
+        self._build_alert()
         self._build_actions()
         self._build_log_card()
         self._build_footer()
@@ -90,7 +92,7 @@ class AelivryaApp(ctk.CTk):
 
         if mark_image is not None:
             self._header_mark = mark_image  # keep a reference; Tk drops unreferenced images
-            ctk.CTkLabel(header, text="", image=mark_image).grid(
+            tk.Label(header, image=mark_image, bg=BG, bd=0, highlightthickness=0).grid(
                 row=0, column=0, rowspan=2, padx=(0, 13)
             )
         else:
@@ -178,7 +180,7 @@ class AelivryaApp(ctk.CTk):
             card,
             text=title,
             text_color=DIM,
-            font=ctk.CTkFont(size=10, weight="bold"),
+            font=ctk.CTkFont(size=11, weight="bold"),
         ).grid(row=0, column=0, columnspan=2, sticky="w", padx=18, pady=(14, 8))
         return card
 
@@ -363,7 +365,7 @@ class AelivryaApp(ctk.CTk):
 
     def _build_actions(self) -> None:
         bar = ctk.CTkFrame(self, fg_color="transparent")
-        bar.grid(row=4, column=0, sticky="ew", padx=22, pady=(0, 14))
+        bar.grid(row=5, column=0, sticky="ew", padx=22, pady=(0, 14))
         bar.grid_columnconfigure(0, weight=1)
 
         self.toggle_btn = ctk.CTkButton(
@@ -399,7 +401,7 @@ class AelivryaApp(ctk.CTk):
 
     def _build_log_card(self) -> None:
         card = ctk.CTkFrame(self, fg_color=CARD, corner_radius=16, border_width=1, border_color=BORDER)
-        card.grid(row=5, column=0, sticky="nsew", padx=22, pady=(0, 8))
+        card.grid(row=6, column=0, sticky="nsew", padx=22, pady=(0, 8))
         card.grid_columnconfigure(0, weight=1)
         card.grid_rowconfigure(1, weight=1)
 
@@ -408,7 +410,7 @@ class AelivryaApp(ctk.CTk):
         head.grid_columnconfigure(0, weight=1)
 
         ctk.CTkLabel(
-            head, text="OUTPUT LOG", text_color=DIM, font=ctk.CTkFont(size=10, weight="bold")
+            head, text="OUTPUT LOG", text_color=DIM, font=ctk.CTkFont(size=11, weight="bold")
         ).grid(row=0, column=0, sticky="w")
 
         buttons = ctk.CTkFrame(head, fg_color="transparent")
@@ -422,7 +424,7 @@ class AelivryaApp(ctk.CTk):
                 buttons,
                 text=text,
                 width=62,
-                height=26,
+                height=30,
                 corner_radius=8,
                 border_width=1,
                 border_color=BORDER,
@@ -449,9 +451,117 @@ class AelivryaApp(ctk.CTk):
         ctk.CTkLabel(
             self,
             text="Created by @amirmff   \u00b7   github.com/amirmff",
-            text_color="#4b5263",
+            text_color=DIM,
             font=ctk.CTkFont(size=10),
-        ).grid(row=6, column=0, pady=(0, 12))
+        ).grid(row=7, column=0, pady=(0, 12))
+
+    # ------------------------------------------------------------------ alert
+
+    def _build_alert(self) -> None:
+        """Persistent inline error, with a recovery hint - shown only on ERROR."""
+        self.alert_frame = ctk.CTkFrame(
+            self, fg_color="#2a1417", corner_radius=12, border_width=1, border_color="#5c2a30"
+        )
+        self.alert_frame.grid(row=4, column=0, sticky="ew", padx=22, pady=(0, 14))
+        self.alert_frame.grid_columnconfigure(0, weight=1)
+
+        self.alert_label = ctk.CTkLabel(
+            self.alert_frame,
+            text="",
+            anchor="w",
+            justify="left",
+            text_color="#fecaca",
+            font=ctk.CTkFont(size=12),
+        )
+        self.alert_label.grid(row=0, column=0, sticky="ew", padx=(14, 10), pady=10)
+
+        self.alert_dismiss = ctk.CTkButton(
+            self.alert_frame,
+            text="Dismiss",
+            width=78,
+            height=30,
+            corner_radius=8,
+            fg_color="transparent",
+            hover_color="#3a1a1f",
+            border_width=1,
+            border_color="#5c2a30",
+            text_color="#fecaca",
+            font=ctk.CTkFont(size=11),
+            command=self._dismiss_alert,
+        )
+        self.alert_dismiss.grid(row=0, column=1, padx=(0, 12), pady=8)
+        self.alert_frame.grid_remove()
+
+    def _show_alert(self, message: str) -> None:
+        text = (message or "").strip() or "Sharing could not start."
+        if len(text) > 220:
+            text = text[:217] + "..."
+        self.alert_label.configure(
+            text=f"Sharing failed - {text}  Check the log below for details, then try again."
+        )
+        self.alert_frame.grid()
+
+    def _hide_alert(self) -> None:
+        self.alert_frame.grid_remove()
+
+    def _dismiss_alert(self) -> None:
+        self.alert_frame.grid_remove()
+
+    # ------------------------------------------------------------------- focus
+
+    def _iter_widgets(self, parent):
+        for child in parent.winfo_children():
+            yield child
+            yield from self._iter_widgets(child)
+
+    def _wire_focus(self) -> None:
+        """Visible keyboard focus on every interactive control + pointer cursors."""
+        for widget in self._iter_widgets(self):
+            if isinstance(widget, ctk.CTkButton):
+                inner = getattr(widget, "_canvas", None)
+            elif isinstance(widget, (ctk.CTkEntry, ctk.CTkComboBox)):
+                inner = getattr(widget, "_entry", None)
+            else:
+                continue
+            if inner is None:
+                continue
+
+            try:
+                widget._focus_normal = (
+                    widget.cget("border_color"),
+                    int(widget.cget("border_width")),
+                )
+            except Exception:
+                continue
+
+            inner.configure(takefocus=1)
+            inner.bind("<FocusIn>", lambda _e, w=widget: self._focus_in(w), add="+")
+            inner.bind("<FocusOut>", lambda _e, w=widget: self._focus_out(w), add="+")
+
+            if isinstance(widget, ctk.CTkButton):
+                try:
+                    widget.configure(cursor="hand2")
+                except Exception:
+                    try:
+                        widget._canvas.configure(cursor="hand2")
+                    except Exception:
+                        pass
+
+    def _focus_in(self, widget) -> None:
+        try:
+            widget.configure(
+                border_color=ACCENT,
+                border_width=max(2, int(widget.cget("border_width"))),
+            )
+        except Exception:
+            pass
+
+    def _focus_out(self, widget) -> None:
+        try:
+            color, width = getattr(widget, "_focus_normal", (None, 1))
+            widget.configure(border_color=color, border_width=width)
+        except Exception:
+            pass
 
     def _on_mode_change(self, _choice: Optional[str] = None) -> None:
         self._style_mode_buttons()
@@ -681,6 +791,11 @@ class AelivryaApp(ctk.CTk):
 
         if status.state not in (SharingState.STARTING, SharingState.STOPPING):
             self.toggle_btn.configure(state="normal")
+
+        if status.state == SharingState.ERROR:
+            self._show_alert(status.message)
+        else:
+            self._hide_alert()
 
     def _set_inputs_enabled(self, enabled: bool) -> None:
         state = "normal" if enabled else "disabled"

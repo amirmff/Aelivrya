@@ -4,6 +4,25 @@ All notable changes to **Aelivrya** (formerly VPNShare). The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [semantic versioning](https://semver.org/).
 
+## [0.5.0] — unreleased
+
+### Changed
+
+- **Accessibility and polish pass, reviewed with the `ui-ux-pro-max` design skill.**
+  - **Contrast fixed.** `DIM` was `#6b7488` — **3.78:1** on cards, below the 4.5:1 bar for the
+    10px section labels it was used on. Now `#8a93a8` (**5.75:1**). The footer credit was
+    `#4b5263` at **2.43:1**; it now uses the same token. Every text token measures ≥4.5:1 on
+    its surface (TEXT 14.6:1, MUTED 6.9:1).
+  - **Visible keyboard focus.** All 15 interactive controls now take focus and draw a 2px
+    violet ring on focus, restored on blur. Previously focus was invisible.
+  - **Persistent inline error.** A failed start previously only appeared in the log and the
+    status pill. It now raises an inline alert under the form with the reason, a recovery
+    hint, and a Dismiss button — visible until dismissed or the state recovers.
+  - Section labels 10px → 11px; log actions 26px → 30px tall; pointer cursor on buttons.
+
+- The header mark uses a plain `tk.Label` rather than `CTkLabel`, which warned about a
+  non-`CTkImage` and would have required Pillow at runtime.
+
 ## [0.4.2] — unreleased
 
 ### Changed
