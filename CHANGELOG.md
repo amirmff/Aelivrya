@@ -4,7 +4,21 @@ All notable changes to **Aelivrya** (formerly VPNShare). The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [semantic versioning](https://semver.org/).
 
-## [0.4.0] — unreleased
+## [0.4.1] — unreleased
+
+### Fixed
+
+- **No taskbar or title-bar icon.** The window fell back to Tk's default feather and the exe
+  had no icon at all. Added `assets/app.ico` — a 16/24/32/48/64/128/256 px icon generated from
+  the logo mark by `tools/make_icon.py` — plus:
+  - `src/ui/icon.py` sets the window icon at startup and resolves it inside a PyInstaller
+    bundle (`_MEIPASS`), beside the exe, or from the source tree.
+  - `--icon assets/app.ico` embeds the exe icon; `--add-data "assets;assets"` bundles the
+    runtime copy for the window.
+  - `SetCurrentProcessExplicitAppUserModelID` so Windows groups the taskbar entry under
+    Aelivrya rather than `python.exe` when run from source.
+
+## [0.4.0] — released
 
 ### Changed
 

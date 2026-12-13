@@ -134,8 +134,12 @@ Aelivrya/
 ├── main.py                    entry point (admin check, crash logging)
 ├── run.bat                    one-click launcher for running from source
 ├── build.ps1                  builds the standalone exe
+├── assets/                    app.ico + PNG marks (window, taskbar and exe icon)
+├── tools/
+│   └── make_icon.py           regenerates the icon from the logo mark
 ├── src/
 │   ├── ui/app.py              customtkinter interface
+│   ├── ui/icon.py             window icon + taskbar AppUserModelID
 │   ├── sharing_controller.py  orchestrates start/stop, owns hotspot lifecycle
 │   ├── hotspot_manager.py     WinRT Mobile Hotspot control
 │   ├── ics_manager.py         ICS via HNetCfg COM

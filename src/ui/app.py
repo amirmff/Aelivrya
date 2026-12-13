@@ -10,6 +10,7 @@ from src.config_store import AppConfig, load_config, save_config
 from src.logger import get_latest_log_path, set_ui_callback
 from src.sharing_controller import SharingController, SharingState, SharingStatus
 from src.system_proxy import read_system_proxy, resolve_upstream_proxy
+from src.ui.icon import apply_window_icon, set_app_user_model_id
 
 logger = logging.getLogger("aelivrya")
 
@@ -38,8 +39,10 @@ class AelivryaApp(ctk.CTk):
     LOG_FLUSH_MS = 150
 
     def __init__(self) -> None:
+        set_app_user_model_id()
         super().__init__()
         self.title(f"{BRAND_NAME} — VPN Share")
+        apply_window_icon(self)
         self.geometry("980x900")
         self.minsize(880, 800)
 

@@ -51,6 +51,8 @@ Write-Host "Building ($mode)..." -ForegroundColor Cyan
     --windowed `
     --uac-admin `
     --name Aelivrya `
+    --icon assets/app.ico `
+    --add-data "assets;assets" `
     --collect-all customtkinter `
     $mode `
     main.py
