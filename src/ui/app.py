@@ -10,7 +10,7 @@ from src.config_store import AppConfig, load_config, save_config
 from src.logger import get_latest_log_path, set_ui_callback
 from src.sharing_controller import SharingController, SharingState, SharingStatus
 from src.system_proxy import read_system_proxy, resolve_upstream_proxy
-from src.ui.icon import apply_window_icon, set_app_user_model_id
+from src.ui.icon import apply_window_icon, asset_path, set_app_user_model_id
 
 logger = logging.getLogger("aelivrya")
 
@@ -80,12 +80,26 @@ class AelivryaApp(ctk.CTk):
         header.grid(row=0, column=0, sticky="ew", padx=22, pady=(20, 14))
         header.grid_columnconfigure(1, weight=1)
 
-        mark = tk.Canvas(header, width=42, height=44, bg=BG, highlightthickness=0)
-        mark.grid(row=0, column=0, rowspan=2, padx=(0, 13))
-        mark.create_arc(8, 12, 34, 38, start=0, extent=180, style="arc", outline=ACCENT, width=4)
-        mark.create_line(10, 25, 10, 34, fill=ACCENT, width=4, capstyle="round")
-        mark.create_line(32, 25, 32, 34, fill=ACCENT, width=4, capstyle="round")
-        mark.create_oval(18, 20, 24, 26, fill=ACCENT, outline="")
+        mark_image = None
+        mark_path = asset_path("icon-44.png")
+        if mark_path is not None:
+            try:
+                mark_image = tk.PhotoImage(file=str(mark_path))
+            except Exception:
+                logger.debug("Could not load the header mark", exc_info=True)
+
+        if mark_image is not None:
+            self._header_mark = mark_image  # keep a reference; Tk drops unreferenced images
+            ctk.CTkLabel(header, text="", image=mark_image).grid(
+                row=0, column=0, rowspan=2, padx=(0, 13)
+            )
+        else:
+            mark = tk.Canvas(header, width=42, height=44, bg=BG, highlightthickness=0)
+            mark.grid(row=0, column=0, rowspan=2, padx=(0, 13))
+            mark.create_arc(8, 12, 34, 38, start=0, extent=180, style="arc", outline=ACCENT, width=4)
+            mark.create_line(10, 25, 10, 34, fill=ACCENT, width=4, capstyle="round")
+            mark.create_line(32, 25, 32, 34, fill=ACCENT, width=4, capstyle="round")
+            mark.create_oval(18, 20, 24, 26, fill=ACCENT, outline="")
 
         ctk.CTkLabel(
             header,

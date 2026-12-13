@@ -53,6 +53,7 @@ Write-Host "Building ($mode)..." -ForegroundColor Cyan
     --name Aelivrya `
     --icon assets/app.ico `
     --add-data "assets;assets" `
+    --exclude-module PIL `
     --collect-all customtkinter `
     $mode `
     main.py

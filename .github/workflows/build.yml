@@ -28,7 +28,7 @@ jobs:
         run: |
           python -m PyInstaller `
             --noconfirm --clean --onefile --windowed --uac-admin `
-            --name Aelivrya --icon assets/app.ico --add-data "assets;assets" --collect-all customtkinter `
+            --name Aelivrya --icon assets/app.ico --add-data "assets;assets" --exclude-module PIL --collect-all customtkinter `
             main.py
 
       - name: Sanity check the artefact

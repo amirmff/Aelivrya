@@ -4,7 +4,16 @@ All notable changes to **Aelivrya** (formerly VPNShare). The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [semantic versioning](https://semver.org/).
 
-## [0.4.1] — unreleased
+## [0.4.2] — unreleased
+
+### Changed
+
+- **The real logo mark is now drawn in the app header.** The header previously used a
+  canvas approximation of the arch; it now loads `assets/icon-44.png`, the same artwork as the
+  window and exe icon, and falls back to the canvas drawing if the asset is missing.
+  `tools/make_icon.py` emits that 44 px size alongside the `.ico`.
+
+## [0.4.1] — released
 
 ### Fixed
 
