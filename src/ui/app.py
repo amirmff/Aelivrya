@@ -17,8 +17,20 @@ ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
 
 BRAND_NAME = "Aelivrya"
-BRAND_TAGLINE = "VPN Share · your tunnel, everywhere"
-BRAND_ACCENT = "#a78bfa"
+BRAND_TAGLINE = "VPN Share \u00b7 your tunnel, everywhere"
+
+# Layered dark palette: window < card < inset
+BG = "#0e1016"
+CARD = "#151822"
+INSET = "#1c2030"
+BORDER = "#242a3a"
+TEXT = "#e7e9f0"
+MUTED = "#98a2b6"
+DIM = "#6b7488"
+ACCENT = "#a78bfa"
+OK = "#22c55e"
+WARN = "#fbbf24"
+BAD = "#ef4444"
 
 
 class AelivryaApp(ctk.CTk):
@@ -28,8 +40,8 @@ class AelivryaApp(ctk.CTk):
     def __init__(self) -> None:
         super().__init__()
         self.title(f"{BRAND_NAME} — VPN Share")
-        self.geometry("900x800")
-        self.minsize(780, 700)
+        self.geometry("980x900")
+        self.minsize(880, 800)
 
         self.config = load_config()
         self.adapters: list[NetworkAdapter] = []
@@ -46,246 +58,396 @@ class AelivryaApp(ctk.CTk):
         self._poll_status()
 
     def _build_ui(self) -> None:
+        self.configure(fg_color=BG)
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(2, weight=1)
+        self.grid_rowconfigure(5, weight=1, minsize=160)
 
+        self._build_header()
+        self._build_mode_switch()
+        self._build_connection_card()
+        self._build_hotspot_card()
+        self._build_actions()
+        self._build_log_card()
+        self._build_footer()
+
+    # ------------------------------------------------------------------ header
+
+    def _build_header(self) -> None:
         header = ctk.CTkFrame(self, fg_color="transparent")
-        header.grid(row=0, column=0, sticky="ew", padx=16, pady=(16, 8))
-        header.grid_columnconfigure(0, weight=1)
+        header.grid(row=0, column=0, sticky="ew", padx=22, pady=(20, 14))
+        header.grid_columnconfigure(1, weight=1)
+
+        mark = tk.Canvas(header, width=42, height=44, bg=BG, highlightthickness=0)
+        mark.grid(row=0, column=0, rowspan=2, padx=(0, 13))
+        mark.create_arc(8, 12, 34, 38, start=0, extent=180, style="arc", outline=ACCENT, width=4)
+        mark.create_line(10, 25, 10, 34, fill=ACCENT, width=4, capstyle="round")
+        mark.create_line(32, 25, 32, 34, fill=ACCENT, width=4, capstyle="round")
+        mark.create_oval(18, 20, 24, 26, fill=ACCENT, outline="")
 
         ctk.CTkLabel(
             header,
             text=BRAND_NAME,
-            font=ctk.CTkFont(size=27, weight="bold"),
-            text_color=BRAND_ACCENT,
-        ).grid(row=0, column=0, sticky="w")
+            text_color=TEXT,
+            font=ctk.CTkFont(size=23, weight="bold"),
+        ).grid(row=0, column=1, sticky="sw")
         ctk.CTkLabel(
             header,
             text=BRAND_TAGLINE,
-            font=ctk.CTkFont(size=13),
-            text_color="gray70",
-        ).grid(row=1, column=0, sticky="w")
+            text_color=MUTED,
+            font=ctk.CTkFont(size=12),
+        ).grid(row=1, column=1, sticky="nw", pady=(2, 0))
 
+        self.status_pill = ctk.CTkFrame(
+            header, corner_radius=14, fg_color=INSET, border_width=1, border_color=BORDER
+        )
+        self.status_pill.grid(row=0, column=2, rowspan=2, sticky="e")
+        self.status_dot = ctk.CTkLabel(
+            self.status_pill, text="\u25cf", text_color=DIM, font=ctk.CTkFont(size=11)
+        )
+        self.status_dot.pack(side="left", padx=(13, 6), pady=7)
         self.status_label = ctk.CTkLabel(
-            header,
-            text="● Stopped",
-            font=ctk.CTkFont(size=14, weight="bold"),
-            text_color="#888888",
+            self.status_pill,
+            text="Stopped",
+            text_color=MUTED,
+            font=ctk.CTkFont(size=12, weight="bold"),
         )
-        self.status_label.grid(row=0, column=1, rowspan=2, padx=(12, 0))
+        self.status_label.pack(side="left", padx=(0, 14), pady=7)
 
-        config_frame = ctk.CTkFrame(self)
-        config_frame.grid(row=1, column=0, sticky="ew", padx=16, pady=8)
-        config_frame.grid_columnconfigure(1, weight=1)
+    # ------------------------------------------------------------- mode switch
 
-        row = 0
-        ctk.CTkLabel(config_frame, text="Sharing mode", anchor="w", font=ctk.CTkFont(weight="bold")).grid(
-            row=row, column=0, sticky="w", padx=12, pady=(12, 4)
-        )
+    def _build_mode_switch(self) -> None:
+        wrap = ctk.CTkFrame(self, fg_color=INSET, corner_radius=12, border_width=1, border_color=BORDER)
+        wrap.grid(row=1, column=0, sticky="ew", padx=22, pady=(0, 14))
+        wrap.grid_columnconfigure(0, weight=1)
+        wrap.grid_columnconfigure(1, weight=1)
+
         self.mode_var = tk.StringVar(value="VPN adapter")
-        self.mode_combo = ctk.CTkComboBox(
-            config_frame,
-            variable=self.mode_var,
-            values=["VPN adapter", "System proxy"],
-            state="readonly",
-            command=self._on_mode_change,
-        )
-        self.mode_combo.grid(row=row, column=1, sticky="ew", padx=12, pady=(12, 4))
-        row += 1
+        self.mode_buttons = {}
+        for index, label in enumerate(("VPN adapter", "System proxy")):
+            button = ctk.CTkButton(
+                wrap,
+                text=label,
+                height=34,
+                corner_radius=9,
+                fg_color="transparent",
+                hover_color="#20263a",
+                text_color=MUTED,
+                font=ctk.CTkFont(size=13, weight="bold"),
+                command=lambda value=label: self._set_mode(value),
+            )
+            button.grid(row=0, column=index, sticky="ew", padx=4, pady=4)
+            self.mode_buttons[label] = button
+        self._style_mode_buttons()
 
-        ctk.CTkLabel(config_frame, text="Source adapter (internet)", anchor="w").grid(
-            row=row, column=0, sticky="w", padx=12, pady=(12, 4)
-        )
-        self.source_var = tk.StringVar()
-        self.source_combo = ctk.CTkComboBox(
-            config_frame,
-            variable=self.source_var,
-            values=[""],
+    def _set_mode(self, value: str) -> None:
+        self.mode_var.set(value)
+        self._on_mode_change(value)
+
+    def _style_mode_buttons(self) -> None:
+        active = self.mode_var.get()
+        for label, button in self.mode_buttons.items():
+            if label == active:
+                button.configure(fg_color="#2b3145", text_color=TEXT, hover_color="#2b3145")
+            else:
+                button.configure(fg_color="transparent", text_color=MUTED, hover_color="#20263a")
+
+    # ------------------------------------------------------------------- cards
+
+    def _card(self, row: int, title: str) -> ctk.CTkFrame:
+        card = ctk.CTkFrame(self, fg_color=CARD, corner_radius=16, border_width=1, border_color=BORDER)
+        card.grid(row=row, column=0, sticky="ew", padx=22, pady=(0, 14))
+        card.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(
+            card,
+            text=title,
+            text_color=DIM,
+            font=ctk.CTkFont(size=10, weight="bold"),
+        ).grid(row=0, column=0, columnspan=2, sticky="w", padx=18, pady=(14, 8))
+        return card
+
+    def _combo(self, parent, variable, values):
+        return ctk.CTkComboBox(
+            parent,
+            variable=variable,
+            values=values,
             state="readonly",
+            height=34,
+            corner_radius=9,
+            border_width=1,
+            border_color=BORDER,
+            fg_color=INSET,
+            button_color=INSET,
+            button_hover_color="#252c3d",
+            dropdown_fg_color=INSET,
+            dropdown_hover_color="#252c3d",
+            text_color=TEXT,
+            font=ctk.CTkFont(size=12),
         )
-        self.source_combo.grid(row=row, column=1, sticky="ew", padx=12, pady=(12, 4))
-        row += 1
+
+    def _build_connection_card(self) -> None:
+        card = self._card(2, "CONNECTION")
+        self.source_var = tk.StringVar()
+        self.vpn_var = tk.StringVar()
+
+        ctk.CTkLabel(
+            card, text="Internet adapter", anchor="w", text_color=MUTED, font=ctk.CTkFont(size=12)
+        ).grid(row=1, column=0, sticky="w", padx=(18, 12), pady=4)
+        self.source_combo = self._combo(card, self.source_var, ["(no adapters found)"])
+        self.source_combo.grid(row=1, column=1, sticky="ew", padx=(0, 18), pady=4)
 
         self.vpn_label = ctk.CTkLabel(
-            config_frame,
-            text="VPN adapter (share from)",
-            anchor="w",
-            font=ctk.CTkFont(weight="bold"),
+            card, text="VPN adapter", anchor="w", text_color=TEXT, font=ctk.CTkFont(size=12, weight="bold")
         )
-        self.vpn_label.grid(row=row, column=0, sticky="w", padx=12, pady=4)
-        self.vpn_var = tk.StringVar()
-        self.vpn_combo = ctk.CTkComboBox(
-            config_frame,
-            variable=self.vpn_var,
-            values=[""],
-            state="readonly",
-        )
-        self.vpn_combo.grid(row=row, column=1, sticky="ew", padx=12, pady=4)
-        row += 1
+        self.vpn_label.grid(row=2, column=0, sticky="w", padx=(18, 12), pady=4)
+        self.vpn_combo = self._combo(card, self.vpn_var, ["(no adapters found)"])
+        self.vpn_combo.grid(row=2, column=1, sticky="ew", padx=(0, 18), pady=4)
 
-        self.proxy_frame = ctk.CTkFrame(config_frame, fg_color="transparent")
-        self.proxy_frame.grid(row=row, column=0, columnspan=2, sticky="ew", padx=12, pady=4)
+        self.proxy_frame = ctk.CTkFrame(
+            card, fg_color=INSET, corner_radius=12, border_width=1, border_color=BORDER
+        )
+        self.proxy_frame.grid(row=3, column=0, columnspan=2, sticky="ew", padx=18, pady=(10, 16))
         self.proxy_frame.grid_columnconfigure(1, weight=1)
 
-        ctk.CTkLabel(self.proxy_frame, text="System proxy", anchor="w").grid(
-            row=0, column=0, sticky="w", pady=2
-        )
+        ctk.CTkLabel(
+            self.proxy_frame, text="Upstream proxy", text_color=MUTED, font=ctk.CTkFont(size=11)
+        ).grid(row=0, column=0, sticky="w", padx=(14, 6), pady=(12, 4))
         self.proxy_status_label = ctk.CTkLabel(
             self.proxy_frame,
-            text="—",
+            text="\u2014",
             anchor="w",
-            text_color="gray70",
+            text_color=MUTED,
+            font=ctk.CTkFont(size=12, weight="bold"),
         )
-        self.proxy_status_label.grid(row=0, column=1, sticky="ew", padx=(8, 0), pady=2)
+        self.proxy_status_label.grid(row=0, column=1, sticky="ew", pady=(12, 4))
 
         self.use_system_proxy_var = tk.BooleanVar(value=True)
-        ctk.CTkCheckBox(
+        ctk.CTkSwitch(
             self.proxy_frame,
-            text="Use Windows system proxy",
+            text="Use system proxy",
             variable=self.use_system_proxy_var,
             command=self._refresh_proxy_status,
-        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=2)
+            progress_color=ACCENT,
+            button_color="#d5d9e4",
+            button_hover_color="#ffffff",
+            text_color=MUTED,
+            font=ctk.CTkFont(size=11),
+        ).grid(row=0, column=2, sticky="e", padx=(10, 14), pady=(12, 4))
 
-        manual_row = ctk.CTkFrame(self.proxy_frame, fg_color="transparent")
-        manual_row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=2)
-        manual_row.grid_columnconfigure((1, 3), weight=1)
+        manual = ctk.CTkFrame(self.proxy_frame, fg_color="transparent")
+        manual.grid(row=1, column=0, columnspan=3, sticky="ew", padx=14, pady=(0, 14))
+        for column in (1, 3, 5):
+            manual.grid_columnconfigure(column, weight=1)
 
-        ctk.CTkLabel(manual_row, text="Manual host").grid(row=0, column=0, sticky="w", padx=(0, 4))
-        self.proxy_host_entry = ctk.CTkEntry(manual_row, placeholder_text="127.0.0.1")
-        self.proxy_host_entry.grid(row=0, column=1, sticky="ew", padx=(0, 8))
+        def entry(col, placeholder, width=None):
+            widget = ctk.CTkEntry(
+                manual,
+                placeholder_text=placeholder,
+                width=width or 110,
+                height=30,
+                corner_radius=8,
+                border_width=1,
+                border_color=BORDER,
+                fg_color=BG,
+                text_color=TEXT,
+                font=ctk.CTkFont(size=12),
+            )
+            widget.grid(row=0, column=col, sticky="ew" if width is None else "w", padx=(0, 10), pady=2)
+            return widget
 
-        ctk.CTkLabel(manual_row, text="Port").grid(row=0, column=2, sticky="w", padx=(0, 4))
-        self.proxy_port_entry = ctk.CTkEntry(manual_row, width=80, placeholder_text="7890")
-        self.proxy_port_entry.grid(row=0, column=3, sticky="w")
-
-        ctk.CTkLabel(manual_row, text="Relay port (for clients)").grid(
-            row=1, column=0, sticky="w", padx=(0, 4), pady=(6, 0)
+        ctk.CTkLabel(manual, text="Host", text_color=MUTED, font=ctk.CTkFont(size=11)).grid(
+            row=0, column=0, sticky="w", padx=(0, 6)
         )
-        self.relay_port_entry = ctk.CTkEntry(manual_row, width=80, placeholder_text="8888")
-        self.relay_port_entry.grid(row=1, column=1, sticky="w", pady=(6, 0))
+        self.proxy_host_entry = entry(1, "127.0.0.1")
+        ctk.CTkLabel(manual, text="Port", text_color=MUTED, font=ctk.CTkFont(size=11)).grid(
+            row=0, column=2, sticky="w", padx=(0, 6)
+        )
+        self.proxy_port_entry = entry(3, "7890", width=76)
+        ctk.CTkLabel(manual, text="Relay", text_color=MUTED, font=ctk.CTkFont(size=11)).grid(
+            row=0, column=4, sticky="w", padx=(0, 6)
+        )
+        self.relay_port_entry = entry(5, "8888", width=76)
 
         ctk.CTkButton(
-            self.proxy_frame,
-            text="Refresh proxy",
-            width=120,
+            manual,
+            text="Refresh",
+            width=78,
+            height=30,
+            corner_radius=8,
+            border_width=1,
+            border_color=BORDER,
+            fg_color=CARD,
+            hover_color="#20263a",
+            text_color=MUTED,
+            font=ctk.CTkFont(size=11),
             command=self._refresh_proxy_status,
-        ).grid(row=3, column=0, sticky="w", pady=(6, 0))
+        ).grid(row=0, column=6, sticky="e")
 
-        row += 1
+    def _build_hotspot_card(self) -> None:
+        card = self._card(3, "HOTSPOT")
+        card.grid_columnconfigure(3, weight=1)
+        field_kwargs = dict(
+            height=34,
+            corner_radius=9,
+            border_width=1,
+            border_color=BORDER,
+            fg_color=INSET,
+            text_color=TEXT,
+            font=ctk.CTkFont(size=12),
+        )
 
         ctk.CTkLabel(
-            config_frame,
-            text="Hotspot adapter (share to)",
-            anchor="w",
-        ).grid(row=row, column=0, sticky="w", padx=12, pady=4)
-        self.hotspot_var = tk.StringVar()
-        self.hotspot_combo = ctk.CTkComboBox(
-            config_frame,
-            variable=self.hotspot_var,
-            values=["(Auto-detect)"],
-            state="readonly",
-        )
-        self.hotspot_combo.grid(row=row, column=1, sticky="ew", padx=12, pady=4)
-        row += 1
+            card, text="Network name", anchor="w", text_color=MUTED, font=ctk.CTkFont(size=12)
+        ).grid(row=1, column=0, sticky="w", padx=(18, 10), pady=4)
+        self.ssid_entry = ctk.CTkEntry(card, placeholder_text="Aelivrya", **field_kwargs)
+        self.ssid_entry.grid(row=1, column=1, sticky="ew", padx=(0, 24), pady=4)
 
-        ctk.CTkLabel(config_frame, text="Hotspot SSID", anchor="w").grid(
-            row=row, column=0, sticky="w", padx=12, pady=4
+        ctk.CTkLabel(
+            card, text="Password", anchor="w", text_color=MUTED, font=ctk.CTkFont(size=12)
+        ).grid(row=1, column=2, sticky="w", padx=(0, 10), pady=4)
+        self.password_entry = ctk.CTkEntry(
+            card, show="\u2022", placeholder_text="8+ characters", **field_kwargs
         )
-        self.ssid_entry = ctk.CTkEntry(config_frame, placeholder_text="Aelivrya")
-        self.ssid_entry.grid(row=row, column=1, sticky="ew", padx=12, pady=4)
-        row += 1
+        self.password_entry.grid(row=1, column=3, sticky="ew", padx=(0, 18), pady=4)
 
-        ctk.CTkLabel(config_frame, text="Hotspot password (8+ chars)", anchor="w").grid(
-            row=row, column=0, sticky="w", padx=12, pady=4
-        )
-        self.password_entry = ctk.CTkEntry(config_frame, show="•", placeholder_text="Password")
-        self.password_entry.grid(row=row, column=1, sticky="ew", padx=12, pady=4)
-        row += 1
+        band_row = ctk.CTkFrame(card, fg_color="transparent")
+        band_row.grid(row=2, column=0, columnspan=4, sticky="ew", padx=18, pady=(8, 14))
+        band_row.grid_columnconfigure(2, weight=1)
 
-        ctk.CTkLabel(config_frame, text="Hotspot band", anchor="w").grid(
-            row=row, column=0, sticky="w", padx=12, pady=4
-        )
+        ctk.CTkLabel(
+            band_row, text="Band", text_color=MUTED, font=ctk.CTkFont(size=12)
+        ).grid(row=0, column=0, sticky="w", padx=(0, 12))
         self.band_var = tk.StringVar(value="2.4 GHz (recommended)")
-        self.band_combo = ctk.CTkComboBox(
-            config_frame,
-            variable=self.band_var,
-            values=["2.4 GHz (recommended)", "5 GHz", "Auto"],
-            state="readonly",
+        self.band_combo = self._combo(
+            band_row, self.band_var, ["2.4 GHz (recommended)", "5 GHz", "Auto"]
         )
-        self.band_combo.grid(row=row, column=1, sticky="ew", padx=12, pady=4)
-        row += 1
+        self.band_combo.configure(width=196)
+        self.band_combo.grid(row=0, column=1, sticky="w")
 
         self.auto_hotspot_var = tk.BooleanVar(value=True)
-        ctk.CTkCheckBox(
-            config_frame,
-            text="Auto-start Mobile Hotspot when sharing begins",
+        ctk.CTkSwitch(
+            band_row,
+            text="Start the hotspot automatically",
             variable=self.auto_hotspot_var,
-        ).grid(row=row, column=0, columnspan=2, sticky="w", padx=12, pady=(4, 12))
-
-        btn_frame = ctk.CTkFrame(config_frame, fg_color="transparent")
-        btn_frame.grid(row=row + 1, column=0, columnspan=2, sticky="ew", padx=12, pady=(0, 12))
-        btn_frame.grid_columnconfigure((0, 1, 2), weight=1)
-
-        ctk.CTkButton(btn_frame, text="Refresh adapters", command=self._refresh_adapters).grid(
-            row=0, column=0, padx=4, sticky="ew"
-        )
-        ctk.CTkButton(btn_frame, text="Save settings", command=self._save_settings).grid(
-            row=0, column=1, padx=4, sticky="ew"
-        )
-        self.toggle_btn = ctk.CTkButton(
-            btn_frame,
-            text="Start sharing",
-            command=self._toggle_sharing,
-            fg_color="#2ecc71",
-            hover_color="#27ae60",
-            font=ctk.CTkFont(weight="bold"),
-        )
-        self.toggle_btn.grid(row=0, column=2, padx=4, sticky="ew")
-
-        log_frame = ctk.CTkFrame(self)
-        log_frame.grid(row=2, column=0, sticky="nsew", padx=16, pady=(8, 6))
-        log_frame.grid_columnconfigure(0, weight=1)
-        log_frame.grid_rowconfigure(1, weight=1)
-
-        log_header = ctk.CTkFrame(log_frame, fg_color="transparent")
-        log_header.grid(row=0, column=0, sticky="ew", padx=12, pady=(12, 4))
-        log_header.grid_columnconfigure(0, weight=1)
-
-        ctk.CTkLabel(log_header, text="Output log", font=ctk.CTkFont(size=14, weight="bold")).grid(
-            row=0, column=0, sticky="w"
-        )
-
-        log_btns = ctk.CTkFrame(log_header, fg_color="transparent")
-        log_btns.grid(row=0, column=1, sticky="e")
-
-        ctk.CTkButton(log_btns, text="Copy log", width=90, command=self._copy_log).pack(side="left", padx=4)
-        ctk.CTkButton(log_btns, text="Save log", width=90, command=self._save_log).pack(side="left", padx=4)
-        ctk.CTkButton(log_btns, text="Clear", width=70, command=self._clear_log).pack(side="left", padx=4)
-
-        self.log_text = ctk.CTkTextbox(log_frame, font=ctk.CTkFont(family="Consolas", size=12))
-        self.log_text.grid(row=1, column=0, sticky="nsew", padx=12, pady=(4, 12))
+            progress_color=ACCENT,
+            button_color="#d5d9e4",
+            button_hover_color="#ffffff",
+            text_color=MUTED,
+            font=ctk.CTkFont(size=12),
+        ).grid(row=0, column=2, sticky="e")
 
         ctk.CTkLabel(
-            self,
-            text="Created by @amirmff   ·   github.com/amirmff",
-            font=ctk.CTkFont(size=11),
-            text_color="gray45",
-        ).grid(row=3, column=0, pady=(0, 10))
+            card, text="Share to adapter", anchor="w", text_color=DIM, font=ctk.CTkFont(size=11)
+        ).grid(row=3, column=0, sticky="w", padx=(18, 10), pady=(0, 16))
+        self.hotspot_var = tk.StringVar()
+        self.hotspot_combo = self._combo(card, self.hotspot_var, ["(Auto-detect)"])
+        self.hotspot_combo.grid(row=3, column=1, columnspan=3, sticky="ew", padx=(0, 18), pady=(0, 16))
 
-    def _on_mode_change(self, _choice: str) -> None:
+    # ----------------------------------------------------------------- actions
+
+    def _build_actions(self) -> None:
+        bar = ctk.CTkFrame(self, fg_color="transparent")
+        bar.grid(row=4, column=0, sticky="ew", padx=22, pady=(0, 14))
+        bar.grid_columnconfigure(0, weight=1)
+
+        self.toggle_btn = ctk.CTkButton(
+            bar,
+            text="Start sharing",
+            height=46,
+            corner_radius=13,
+            fg_color=ACCENT,
+            hover_color="#9375f2",
+            text_color="#150c2b",
+            font=ctk.CTkFont(size=14, weight="bold"),
+            command=self._toggle_sharing,
+        )
+        self.toggle_btn.grid(row=0, column=0, sticky="ew", padx=(0, 10))
+
+        for column, text, command in ((1, "Save settings", self._save_settings), (2, "Refresh", self._refresh_adapters)):
+            ctk.CTkButton(
+                bar,
+                text=text,
+                height=46,
+                width=132,
+                corner_radius=13,
+                border_width=1,
+                border_color=BORDER,
+                fg_color=CARD,
+                hover_color="#20263a",
+                text_color=MUTED,
+                font=ctk.CTkFont(size=13),
+                command=command,
+            ).grid(row=0, column=column, padx=(0, 10) if column == 1 else 0)
+
+    # --------------------------------------------------------------------- log
+
+    def _build_log_card(self) -> None:
+        card = ctk.CTkFrame(self, fg_color=CARD, corner_radius=16, border_width=1, border_color=BORDER)
+        card.grid(row=5, column=0, sticky="nsew", padx=22, pady=(0, 8))
+        card.grid_columnconfigure(0, weight=1)
+        card.grid_rowconfigure(1, weight=1)
+
+        head = ctk.CTkFrame(card, fg_color="transparent")
+        head.grid(row=0, column=0, sticky="ew", padx=18, pady=(13, 7))
+        head.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(
+            head, text="OUTPUT LOG", text_color=DIM, font=ctk.CTkFont(size=10, weight="bold")
+        ).grid(row=0, column=0, sticky="w")
+
+        buttons = ctk.CTkFrame(head, fg_color="transparent")
+        buttons.grid(row=0, column=1, sticky="e")
+        for text, command in (
+            ("Copy", self._copy_log),
+            ("Save", self._save_log),
+            ("Clear", self._clear_log),
+        ):
+            ctk.CTkButton(
+                buttons,
+                text=text,
+                width=62,
+                height=26,
+                corner_radius=8,
+                border_width=1,
+                border_color=BORDER,
+                fg_color="transparent",
+                hover_color="#20263a",
+                text_color=MUTED,
+                font=ctk.CTkFont(size=11),
+                command=command,
+            ).pack(side="left", padx=(6, 0))
+
+        self.log_text = ctk.CTkTextbox(
+            card,
+            font=ctk.CTkFont(family="Consolas", size=11),
+            fg_color="#0b0e14",
+            border_width=1,
+            border_color=BORDER,
+            corner_radius=10,
+            text_color="#b9c0cf",
+            wrap="none",
+        )
+        self.log_text.grid(row=1, column=0, sticky="nsew", padx=14, pady=(0, 14))
+
+    def _build_footer(self) -> None:
+        ctk.CTkLabel(
+            self,
+            text="Created by @amirmff   \u00b7   github.com/amirmff",
+            text_color="#4b5263",
+            font=ctk.CTkFont(size=10),
+        ).grid(row=6, column=0, pady=(0, 12))
+
+    def _on_mode_change(self, _choice: Optional[str] = None) -> None:
+        self._style_mode_buttons()
         proxy_mode = self.mode_var.get() == "System proxy"
-        vpn_state = "disabled" if proxy_mode else "readonly"
 
         if proxy_mode:
-            self.vpn_label.grid_remove()
-            self.vpn_combo.grid_remove()
+            self.vpn_combo.configure(state="disabled")
+            self.vpn_label.configure(text_color=DIM)
             self.proxy_frame.grid()
         else:
+            self.vpn_combo.configure(state="readonly")
+            self.vpn_label.configure(text_color=TEXT)
             self.proxy_frame.grid_remove()
-            self.vpn_label.grid()
-            self.vpn_combo.grid()
-
-        self.vpn_combo.configure(state=vpn_state)
 
     def _refresh_proxy_status(self) -> None:
         system = read_system_proxy()
@@ -301,14 +463,14 @@ class AelivryaApp(ctk.CTk):
             use_system=self.use_system_proxy_var.get(),
         )
         if resolved.host:
-            self.proxy_status_label.configure(text=resolved.display, text_color="#2ecc71")
+            self.proxy_status_label.configure(text=resolved.display, text_color=OK)
         elif system.raw_server:
             self.proxy_status_label.configure(
                 text=f"detected {system.raw_server} but proxy is disabled in Windows",
-                text_color="#f39c12",
+                text_color=WARN,
             )
         else:
-            self.proxy_status_label.configure(text="not configured", text_color="#e74c3c")
+            self.proxy_status_label.configure(text="not configured", text_color=BAD)
 
         logger.info("System proxy: %s", system.raw_server or "none")
         if resolved.host:
@@ -463,34 +625,42 @@ class AelivryaApp(ctk.CTk):
             logger.exception("UI status update failed")
 
     def _apply_status_ui(self, status: SharingStatus) -> None:
-        colors = {
-            SharingState.STOPPED: ("● Stopped", "#888888"),
-            SharingState.STARTING: ("● Starting...", "#f39c12"),
-            SharingState.RUNNING: (f"● Running ({status.hotspot_clients} clients)", "#2ecc71"),
-            SharingState.STOPPING: ("● Stopping...", "#f39c12"),
-            SharingState.ERROR: ("● Error", "#e74c3c"),
+        styles = {
+            SharingState.STOPPED: ("Stopped", DIM, INSET, BORDER),
+            SharingState.STARTING: ("Starting\u2026", WARN, "#241d10", "#4a3a19"),
+            SharingState.RUNNING: (
+                f"Running \u00b7 {status.hotspot_clients} client(s)",
+                OK,
+                "#0f261d",
+                "#1c4a38",
+            ),
+            SharingState.STOPPING: ("Stopping\u2026", WARN, "#241d10", "#4a3a19"),
+            SharingState.ERROR: ("Error", BAD, "#2a1417", "#4a2026"),
         }
-        text, color = colors.get(status.state, ("● Unknown", "#888888"))
-        self.status_label.configure(text=text, text_color=color)
+        text, tint, fill, border = styles.get(status.state, ("Unknown", DIM, INSET, BORDER))
+
+        self.status_label.configure(text=text, text_color=tint)
+        self.status_dot.configure(text_color=tint)
+        self.status_pill.configure(fg_color=fill, border_color=border)
 
         if status.state == SharingState.RUNNING:
             self.toggle_btn.configure(
                 text="Stop sharing",
-                fg_color="#e74c3c",
-                hover_color="#c0392b",
+                fg_color=BAD,
+                hover_color="#dc2626",
+                text_color="#ffffff",
             )
             self._set_inputs_enabled(False)
         elif status.state in (SharingState.STOPPED, SharingState.ERROR):
             self.toggle_btn.configure(
                 text="Start sharing",
-                fg_color="#2ecc71",
-                hover_color="#27ae60",
+                fg_color=ACCENT,
+                hover_color="#9375f2",
+                text_color="#150c2b",
             )
             self._set_inputs_enabled(True)
         elif status.state in (SharingState.STARTING, SharingState.STOPPING):
             self.toggle_btn.configure(state="disabled")
-        else:
-            self.toggle_btn.configure(state="normal")
 
         if status.state not in (SharingState.STARTING, SharingState.STOPPING):
             self.toggle_btn.configure(state="normal")
@@ -498,10 +668,11 @@ class AelivryaApp(ctk.CTk):
     def _set_inputs_enabled(self, enabled: bool) -> None:
         state = "normal" if enabled else "disabled"
         combo_state = "readonly" if enabled else "disabled"
+        for button in getattr(self, "mode_buttons", {}).values():
+            button.configure(state=state)
         self.source_combo.configure(state=combo_state)
         self.vpn_combo.configure(state=combo_state if self.mode_var.get() == "VPN adapter" else "disabled")
         self.hotspot_combo.configure(state=combo_state)
-        self.mode_combo.configure(state=combo_state)
         self.band_combo.configure(state=combo_state)
         self.ssid_entry.configure(state=state)
         self.password_entry.configure(state=state)

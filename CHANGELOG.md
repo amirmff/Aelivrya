@@ -4,7 +4,31 @@ All notable changes to **Aelivrya** (formerly VPNShare). The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [semantic versioning](https://semver.org/).
 
-## [0.3.0] — unreleased
+## [0.4.0] — unreleased
+
+### Changed
+
+- **Interface rework.** The single flat settings card is now three grouped cards
+  (Connection / Hotspot / Log) on a layered dark palette — window `#0e1016`,
+  cards `#151822`, insets `#1c2030` — with 1px borders for definition.
+  - **Segmented mode switch** replaced the "Sharing mode" dropdown. Both modes stay
+    visible and the inactive one dims instead of the form jumping.
+  - **Status pill** in the header, tinted per state (grey / amber / green / red) with a
+    dot and client count, instead of a coloured text label.
+  - **Primary action promoted** to a full-width button in the brand violet; Save and
+    Refresh demoted to bordered ghost buttons.
+  - **Log card** gets a floor height (`minsize=160`) so it no longer collapses when the
+    proxy panel opens, and its Copy / Save / Clear buttons moved into the card header.
+  - Switches replace checkboxes; network name and password share a row; band and
+    auto-start share a row. Default window is now 980×900 (minimum 880×800).
+  - The logo mark is drawn directly on a canvas (tunnel arch) in the header.
+
+### Fixed
+
+- The mode toggle no longer hides the VPN adapter row, which used to reflow the whole
+  form on every switch.
+
+## [0.3.0] — released
 
 ### Changed
 
