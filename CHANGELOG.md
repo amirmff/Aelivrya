@@ -4,7 +4,19 @@ All notable changes to **Aelivrya** (formerly VPNShare). The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [semantic versioning](https://semver.org/).
 
-## [0.9.0] — unreleased
+## [0.9.1] — unreleased
+
+### Changed
+
+- **Documentation rewritten** as a product page: hero with live release/build/download badges,
+  screenshots of the main window, the devices window and the update dialog, a features table,
+  adapter-role table, devices/access reference, update flow, a table of everything the app changes
+  on the machine, privacy statement and a full project map.
+- Repository topics and description set, and the release notes are now hand-written per release
+  rather than generated from commit subjects.
+- The update dialog footer is shortened to the repository URL so it no longer clips.
+
+## [0.9.0] — released
 
 ### Fixed
 

@@ -1526,7 +1526,7 @@ class AelivryaApp(ctk.CTk):
 
         ctk.CTkLabel(
             row,
-            text="github.com/amirmff/Aelivrya · SHA-256 checked after download",
+            text="github.com/amirmff/Aelivrya",
             text_color="#4A525C",
             font=ctk.CTkFont(family=MONO, size=8),
         ).pack(side="right")
