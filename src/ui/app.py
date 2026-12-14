@@ -104,10 +104,139 @@ class AelivryaApp(ctk.CTk):
         self._on_mode_change(self.mode_var.get())
         self._refresh_proxy_status()
         self._poll_status()
+        self.after(80, self._sync_scale)
         self.after(400, self._apply_frameless)
         self.after(1500, self._check_updates_async)
 
     # ------------------------------------------------------------------ shell
+
+    def _sync_scale(self) -> None:
+        """Re-read the DPI once the window exists; pre-map it reports 96 and everything lands small."""
+        scale = display_scale(self)
+        if abs(scale - getattr(self, "_ui_scale", 1.0)) < 0.01:
+            return
+        self._ui_scale = scale
+        try:
+            self.geometry(f"{int(1060 * scale)}x{int(744 * scale)}")
+            self.minsize(int(960 * scale), int(690 * scale))
+            self.dial.configure(width=int(320 * scale), height=int(320 * scale))
+            self._dial_faces.clear()
+            self._draw_dial(self.controller.state)
+            self._refresh_rail_mark()
+        except Exception:
+            logger.debug("scale resync failed", exc_info=True)
+
+    def _refresh_rail_mark(self) -> None:
+        label = getattr(self, "_rail_mark_label", None)
+        if label is None:
+            return
+        mark = self._rail_mark()
+        if mark is None:
+            return
+        self._header_mark = mark
+        label.configure(image=mark)
+
+    def _build_resize_handles(self) -> None:
+        """Thin grips on every edge and corner: the frameless window has no native ones."""
+        h = max(4, int(5 * self._ui_scale))
+        c = max(10, int(12 * self._ui_scale))
+
+        specs = [
+            (0, 0, "nw", c, c, "size_nwse"),
+            (1, 0, "ne", c, c, "size_nesw"),
+            (0, 1, "sw", c, c, "size_nesw"),
+            (1, 1, "se", c, c, "size_nwse"),
+            (0, 0, "n", None, h, "sb_v_double_arrow"),
+            (0, 1, "s", None, h, "sb_v_double_arrow"),
+            (0, 0, "w", h, None, "sb_h_double_arrow"),
+            (1, 0, "e", h, None, "sb_h_double_arrow"),
+        ]
+
+        self._resize_handles = []
+        for relx, rely, zone, width, height, cursor in specs:
+            kwargs = {"fg_color": BG, "corner_radius": 0}
+            if width is not None:
+                kwargs["width"] = width
+            if height is not None:
+                kwargs["height"] = height
+            frame = ctk.CTkFrame(self, **kwargs)
+
+            options = {
+                "relx": relx,
+                "rely": rely,
+                "anchor": f"{'n' if rely == 0 else 's'}{'w' if relx == 0 else 'e'}",
+            }
+            if width is None and zone in ("n", "s"):
+                options["relwidth"] = 1.0
+            if height is None and zone in ("w", "e"):
+                options["relheight"] = 1.0
+            frame.place(**options)
+            try:
+                frame.configure(cursor=cursor)
+            except Exception:
+                pass
+            frame.bind("<Button-1>", lambda event, z=zone: self._resize_start(event, z))
+            frame.bind("<B1-Motion>", self._resize_move)
+            frame.bind("<ButtonRelease-1>", lambda _e: self._resize_end())
+            self._resize_handles.append(frame)
+
+    def _geometry_tuple(self) -> tuple[int, int, int, int]:
+        """(w, h, x, y) exactly as requested; falls back to the intended size when unmapped."""
+        try:
+            value = self.geometry()
+            size = value.split("+")[0]
+            width, height = (int(v) for v in size.split("x"))
+            if width > 100 and height > 100:
+                return width, height, self.winfo_x(), self.winfo_y()
+        except Exception:
+            pass
+        return (
+            int(1060 * self._ui_scale),
+            int(744 * self._ui_scale),
+            self.winfo_x(),
+            self.winfo_y(),
+        )
+
+    def _resize_start(self, event, zone: str) -> None:
+        if self.state() == "zoomed":
+            return
+        width, height, left, top = self._geometry_tuple()
+        self._resize = {
+            "zone": zone,
+            "x": event.x_root,
+            "y": event.y_root,
+            "w": width,
+            "h": height,
+            "left": left,
+            "top": top,
+        }
+
+    def _resize_move(self, event) -> None:
+        state = getattr(self, "_resize", None)
+        if not state:
+            return
+        dx = event.x_root - state["x"]
+        dy = event.y_root - state["y"]
+        zone = state["zone"]
+        x, y, w, h = state["left"], state["top"], state["w"], state["h"]
+        min_w = int(960 * self._ui_scale)
+        min_h = int(690 * self._ui_scale)
+
+        if "w" in zone:
+            w = max(min_w, state["w"] - dx)
+            x = state["left"] + (state["w"] - w)
+        if "e" in zone:
+            w = max(min_w, state["w"] + dx)
+        if "n" in zone:
+            h = max(min_h, state["h"] - dy)
+            y = state["top"] + (state["h"] - h)
+        if "s" in zone:
+            h = max(min_h, state["h"] + dy)
+
+        self.geometry(f"{w}x{h}+{x}+{y}")
+
+    def _resize_end(self) -> None:
+        self._resize = None
 
     def _build_ui(self) -> None:
         self.grid_columnconfigure(1, weight=1)
@@ -127,6 +256,7 @@ class AelivryaApp(ctk.CTk):
         self._build_alert(main)
         self._build_config(main)
         self._build_log(main)
+        self._build_resize_handles()
 
     def _build_rail(self) -> None:
         rail = ctk.CTkFrame(self, fg_color=RAIL, corner_radius=0, width=86)
@@ -137,9 +267,10 @@ class AelivryaApp(ctk.CTk):
         mark = self._rail_mark()
         if mark is not None:
             self._header_mark = mark
-            tk.Label(rail, image=mark, bg=RAIL, bd=0, highlightthickness=0).grid(
-                row=0, column=0, pady=(22, 30)
+            self._rail_mark_label = tk.Label(
+                rail, image=mark, bg=RAIL, bd=0, highlightthickness=0
             )
+            self._rail_mark_label.grid(row=0, column=0, pady=(22, 30))
 
         modes = ctk.CTkFrame(rail, fg_color="transparent")
         modes.grid(row=1, column=0, sticky="ew")
@@ -532,10 +663,18 @@ class AelivryaApp(ctk.CTk):
         self.use_system_proxy_var = tk.BooleanVar(value=True)
 
         self.source_combo = self._labelled(
-            cfg, "INTERNET", 0, 0, lambda p: self._combo(p, self.source_var, ["(no adapters)"])
+            cfg,
+            "UPLINK · WHERE THE VPN CONNECTS",
+            0,
+            0,
+            lambda p: self._combo(p, self.source_var, ["(no adapters)"]),
         )
         self.vpn_combo = self._labelled(
-            cfg, "TUNNEL", 1, 0, lambda p: self._combo(p, self.vpn_var, ["(no adapters)"])
+            cfg,
+            "VPN ADAPTER · SHARED WITH CLIENTS",
+            1,
+            0,
+            lambda p: self._combo(p, self.vpn_var, ["(no adapters)"]),
         )
 
         self.ssid_entry = self._labelled(
@@ -553,7 +692,11 @@ class AelivryaApp(ctk.CTk):
             lambda p: self._combo(p, self.band_var, ["2.4 GHz (recommended)", "5 GHz", "Auto"]),
         )
         self.hotspot_combo = self._labelled(
-            cfg, "SHARE TO", 1, 2, lambda p: self._combo(p, self.hotspot_var, ["(Auto-detect)"])
+            cfg,
+            "HOTSPOT ADAPTER · BROADCASTS",
+            1,
+            2,
+            lambda p: self._combo(p, self.hotspot_var, ["(Auto-detect)"]),
         )
         for combo in (self.source_combo, self.vpn_combo):
             combo.bind("<<ComboboxSelected>>", lambda _e: self._refresh_telemetry())
@@ -1295,6 +1438,7 @@ class AelivryaApp(ctk.CTk):
         win.grab_set()
         win.update_idletasks()
         self._make_frameless(win)
+        self._paint_window_border(win)
         win.geometry(
             f"560x430+{self.winfo_x() + (self.winfo_width() - 560) // 2}"
             f"+{self.winfo_y() + (self.winfo_height() - 430) // 3}"
@@ -1382,7 +1526,7 @@ class AelivryaApp(ctk.CTk):
 
         ctk.CTkLabel(
             row,
-            text="unverified build · from GitHub releases",
+            text="github.com/amirmff/Aelivrya · SHA-256 checked after download",
             text_color="#4A525C",
             font=ctk.CTkFont(family=MONO, size=8),
         ).pack(side="right")

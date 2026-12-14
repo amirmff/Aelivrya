@@ -44,6 +44,9 @@ if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
 
 $mode = if ($OneDir) { "--onedir" } else { "--onefile" }
 
+Write-Host "Stamping version resource..." -ForegroundColor Cyan
+& $python tools\make_version_info.py
+
 Write-Host "Building ($mode)..." -ForegroundColor Cyan
 & $python -m PyInstaller `
     --noconfirm `
@@ -51,6 +54,7 @@ Write-Host "Building ($mode)..." -ForegroundColor Cyan
     --windowed `
     --uac-admin `
     --name Aelivrya `
+    --version-file build/version_info.txt `
     --icon assets/app.ico `
     --add-data "assets;assets" `
     --exclude-module PIL `

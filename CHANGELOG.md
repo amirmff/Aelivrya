@@ -4,7 +4,34 @@ All notable changes to **Aelivrya** (formerly VPNShare). The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [semantic versioning](https://semver.org/).
 
-## [0.8.0] — unreleased
+## [0.9.0] — unreleased
+
+### Fixed
+
+- **The app offered an update to itself.** `src/version.py` still said `0.7.0` while the latest
+  release was `0.8.0`, so every build believed it was out of date. Version is now `0.9.0`, and the
+  release workflow **fails the build** when the tag and `version.py` disagree.
+- **The update dialog claimed "unverified build".** It now states what is true: published from
+  `github.com/amirmff/Aelivrya`, SHA-256 checked after download.
+- **The window could not be resized.** Stripping the caption removed the native borders and nothing
+  replaced them. Added eight edge/corner grips with the proper resize cursors, live geometry
+  updates and min-size clamping — verified against a mapped window (±2 px frame tolerance).
+- **A grey strip remained on the update dialog.** The main window's DWM frame was painted dark;
+  dialogs were not. Every window now gets the same treatment.
+- **Scale was sampled before the window existed**, where Windows reports 96 dpi. The scale is
+  re-read once the window is mapped and the geometry, dial canvas and rail mark are rebuilt if it
+  changed.
+
+### Changed
+
+- Adapter fields now state their role instead of using terse nouns:
+  - `UPLINK · WHERE THE VPN CONNECTS`
+  - `VPN ADAPTER · SHARED WITH CLIENTS`
+  - `HOTSPOT ADAPTER · BROADCASTS`
+- The executable carries a Windows version resource, so Explorer properties and the taskbar show
+  `Aelivrya 0.9.0` rather than a blank version.
+
+## [0.8.0] — released
 
 ### Added
 

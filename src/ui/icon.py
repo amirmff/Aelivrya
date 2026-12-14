@@ -39,14 +39,26 @@ def asset_path(name: str) -> Optional[Path]:
 def apply_window_icon(window) -> None:
     """Set the window icon, silently keeping the default if anything fails."""
     icon = asset_path("app.ico")
-    if icon is None:
+    if icon is not None:
+        try:
+            window.iconbitmap(str(icon))
+            logger.debug("Window icon set from %s", icon)
+        except Exception as exc:  # pragma: no cover - platform specific
+            logger.debug("Could not set the window icon: %s", exc)
+    else:
         logger.debug("app.ico not found - keeping the default window icon")
-        return
-    try:
-        window.iconbitmap(str(icon))
-        logger.debug("Window icon set from %s", icon)
-    except Exception as exc:  # pragma: no cover - platform specific
-        logger.debug("Could not set the window icon: %s", exc)
+
+    # some shells take the window icon from iconphoto rather than iconbitmap
+    png = asset_path("icon-56.png")
+    if png is not None:
+        try:
+            import tkinter as tk
+
+            photo = tk.PhotoImage(file=str(png))
+            window.iconphoto(True, photo)
+            window._icon_photo = photo  # keep a reference
+        except Exception:
+            logger.debug("iconphoto unavailable", exc_info=True)
 
 
 def set_app_user_model_id(app_id: str = APP_ID) -> None:
