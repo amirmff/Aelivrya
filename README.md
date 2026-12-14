@@ -114,6 +114,23 @@ system proxy will work that way — browsers do, most games don't.
 - A Wi-Fi adapter that supports Mobile Hotspot (most laptops)
 - A VPN or proxy client already connected
 
+## Devices and access
+
+**Devices** in the log strip opens the guest list: every device on the hotspot with its IP and
+MAC, plus the controls that matter when you are sharing a connection you pay for.
+
+| Control | What it does |
+|---|---|
+| **Kick** | Blocks that device now (until it reconnects) |
+| **Ban** | Blocks it and keeps blocking it after it rejoins |
+| **Limit** | Caps how many devices may be connected at once |
+| **Allow only listed MACs** | Whitelist mode — everyone not listed is blocked |
+| **MAC lists** | Edit the allowed and banned addresses directly |
+| **Clear blocks** | Remove every Aelivrya firewall rule |
+
+Windows Firewall has no MAC filter, so a decision is enforced against the device's current IP and
+re-evaluated every 15 seconds — a banned MAC that picks up a new lease gets blocked again.
+
 ## Updates
 
 The packaged app checks this repository's releases on launch. When a newer version exists, an

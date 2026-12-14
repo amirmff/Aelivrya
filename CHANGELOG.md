@@ -4,7 +4,40 @@ All notable changes to **Aelivrya** (formerly VPNShare). The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [semantic versioning](https://semver.org/).
 
-## [0.7.0] — unreleased
+## [0.8.0] — unreleased
+
+### Added
+
+- **Devices window** — who is on the hotspot, and control over them:
+  - live list of attached devices (IP + MAC) from the neighbour table
+  - **Kick** (block now) and **Ban** (block and keep out after they rejoin)
+  - **device limit** — cap how many clients are allowed
+  - **allow only listed MACs** (whitelist mode)
+  - **MAC lists** editor for the allowed and banned addresses, plus *Clear blocks*
+- Enforcement uses scoped Windows Firewall block rules per IP. Windows cannot filter by MAC,
+  so the policy is re-evaluated every 15 s while sharing and a banned MAC is re-blocked if DHCP
+  moves it to a new address.
+
+### Changed
+
+- **DPI awareness is enabled before Tk creates a window.** On a 125%/150% display Windows was
+  scaling the whole rendered bitmap, which is why text and the logo looked soft. The app now
+  renders at native pixels; window geometry and the dial scale with the real display factor.
+- **The dial is rasterised.** Rings and ticks are pre-rendered per DPI (320/400/480 px) instead
+  of canvas ovals, so the circles are smooth; only the rotating arc stays vector.
+- **The .ico is written with a native render per size** (16–256) rather than resampling one
+  master, so the taskbar and Explorer entries are crisp.
+- The window frame is painted to the app background, removing the light system border.
+- **Relay port moved into proxy mode**, next to the upstream fields, with a line explaining what
+  phones must set. It is meaningless in VPN mode, where it was previously shown anyway.
+- **"Share to" adapter is now visible.** The control existed but was never placed in the layout.
+
+### Fixed
+
+- Relay port appeared in VPN mode with no explanation, which read as an unexplained number.
+- The hotspot adapter selector was unreachable from the UI.
+
+## [0.7.0] — released
 
 ### Added
 

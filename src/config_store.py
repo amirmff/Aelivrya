@@ -21,6 +21,10 @@ class AppConfig:
     proxy_host: str = ""  # manual override
     proxy_port: int = 0
     relay_port: int = 8888
+    max_devices: int = 0
+    whitelist_only: bool = False
+    whitelist_macs: str = ''
+    banned_macs: str = ''
 
 
 def load_config() -> AppConfig:

@@ -14,8 +14,13 @@ from src.logger import set_ui_callback
 from src.sharing_controller import SharingController, SharingState, SharingStatus
 from src.system_proxy import read_system_proxy, resolve_upstream_proxy
 from src.ui.icon import apply_window_icon, asset_path, set_app_user_model_id
-from src import updater
+from src import access, updater
+from src import clients as clients_api
 from src.version import VERSION
+
+from src.dpi import display_scale, enable as enable_dpi_awareness
+
+enable_dpi_awareness()
 
 logger = logging.getLogger("aelivrya")
 
@@ -66,9 +71,10 @@ class AelivryaApp(ctk.CTk):
     def __init__(self) -> None:
         set_app_user_model_id()
         super().__init__()
+        self._ui_scale = display_scale(self)
         self.title(f"{BRAND_NAME} \u2014 VPN Share")
-        self.geometry("1060x744")
-        self.minsize(960, 690)
+        self.geometry(f"{int(1060 * self._ui_scale)}x{int(744 * self._ui_scale)}")
+        self.minsize(int(960 * self._ui_scale), int(690 * self._ui_scale))
         self.configure(fg_color=BG)
         apply_window_icon(self)
 
@@ -82,6 +88,11 @@ class AelivryaApp(ctk.CTk):
         self._log_expanded = False
         self._aura = None
         self._header_mark = None
+        self._dial_faces = {}
+        self._session_bans = set()
+        self._last_block = {}
+        self._devices_win = None
+        self._devices_ticks = 0
         self._drag_offset = None
         self._update_info = None
 
@@ -99,11 +110,6 @@ class AelivryaApp(ctk.CTk):
     # ------------------------------------------------------------------ shell
 
     def _build_ui(self) -> None:
-        try:
-            self._ui_scale = float(ctk.ScalingTracker.get_window_scaling(self))
-        except Exception:
-            self._ui_scale = 1.0
-
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
@@ -213,10 +219,7 @@ class AelivryaApp(ctk.CTk):
         hero.grid(row=1, column=0, sticky="ew", padx=(30, 30), pady=(16, 6))
         hero.grid_columnconfigure(1, weight=1)
 
-        try:
-            self._ui_scale = float(ctk.ScalingTracker.get_widget_scaling(self))
-        except Exception:
-            self._ui_scale = 1.0
+        self._ui_scale = display_scale(self)
         dial_px = int(320 * self._ui_scale)
 
         self.dial = tk.Canvas(
@@ -306,11 +309,37 @@ class AelivryaApp(ctk.CTk):
         except Exception:
             logger.debug("dial aura unavailable", exc_info=True)
 
+    def _dial_face(self, state: SharingState):
+        label = (
+            "ok"
+            if state == SharingState.RUNNING
+            else "err"
+            if state == SharingState.ERROR
+            else "idle"
+        )
+        size = int(320 * getattr(self, "_ui_scale", 1.0))
+        key = (label, size)
+        if key in self._dial_faces:
+            return self._dial_faces[key]
+
+        for candidate in (320, 400, 480):
+            if candidate < size:
+                continue
+            path = asset_path(f"dial-{label}-{candidate}.png")
+            if path is None:
+                continue
+            try:
+                image = tk.PhotoImage(file=str(path))
+                self._dial_faces[key] = image
+                return image
+            except Exception:
+                logger.debug("dial face %s unreadable", path, exc_info=True)
+        return None
+
     def _draw_dial(self, state: SharingState, phase: float = 0.0) -> None:
         canvas = self.dial
         canvas.delete("all")
 
-        # customtkinter scales widgets by the display factor; canvas pixels are raw.
         s = getattr(self, "_ui_scale", 1.0)
         cx = cy = 160 * s
         radius = 150 * s
@@ -318,40 +347,16 @@ class AelivryaApp(ctk.CTk):
         if self._aura is not None:
             canvas.create_image(cx, cy, image=self._aura)
 
-        canvas.create_oval(
-            cx - radius, cy - radius, cx + radius, cy + radius, outline=HAIR, width=1
-        )
-
-        for i in range(72):
-            angle = math.radians(i * 5 - 90)
-            major = i % 6 == 0
-            r_out = radius - 6 * s
-            r_in = radius - (18 if major else 12) * s
-            canvas.create_line(
-                cx + r_in * math.cos(angle),
-                cy + r_in * math.sin(angle),
-                cx + r_out * math.cos(angle),
-                cy + r_out * math.sin(angle),
-                fill="#2B333D" if major else "#1C222A",
-                width=1,
-            )
-
-        tint = STATE_TINT.get(state, HAIR2)
-        ring = "#232A33" if state == SharingState.STOPPED else tint
-        stroke = max(1, int(round(2 * s)))
-
-        if state == SharingState.RUNNING:
-            canvas.create_oval(
-                cx - radius, cy - radius, cx + radius, cy + radius, outline=ring, width=stroke
-            )
-            cap = 3 * s
-            canvas.create_oval(
-                cx - cap, cy - radius - cap, cx + cap, cy - radius + cap, fill=ring, outline=""
-            )
-        elif state in (SharingState.STARTING, SharingState.STOPPING):
+        face = self._dial_face(state)
+        if face is not None:
+            canvas.create_image(cx, cy, image=face)
+        else:
             canvas.create_oval(
                 cx - radius, cy - radius, cx + radius, cy + radius, outline=HAIR, width=1
             )
+
+        if state in (SharingState.STARTING, SharingState.STOPPING):
+            tint = STATE_TINT[state]
             canvas.create_arc(
                 cx - radius,
                 cy - radius,
@@ -360,15 +365,11 @@ class AelivryaApp(ctk.CTk):
                 start=(phase * 360.0) % 360.0,
                 extent=72,
                 style="arc",
-                outline=ring,
-                width=stroke,
-            )
-        elif state == SharingState.ERROR:
-            canvas.create_oval(
-                cx - radius, cy - radius, cx + radius, cy + radius, outline=ring, width=stroke
+                outline=tint,
+                width=max(2, int(round(2 * s))),
             )
 
-        glyph = ring if state != SharingState.STOPPED else "#39414C"
+        glyph = "#39414C" if state == SharingState.STOPPED else STATE_TINT.get(state, HAIR2)
         span = 26 * s
         top = cy - 30 * s
         gwidth = max(2, int(round(3 * s)))
@@ -396,11 +397,7 @@ class AelivryaApp(ctk.CTk):
 
         _word, sub = STATE_WORD.get(state, ("", ""))
         canvas.create_text(
-            cx,
-            cy + 54 * s,
-            text=sub.upper(),
-            fill=ring if state != SharingState.STOPPED else MUTED,
-            font=(MONO, 9),
+            cx, cy + 54 * s, text=sub.upper(), fill=glyph, font=(MONO, 8)
         )
 
     def _dial_tick(self) -> None:
@@ -555,11 +552,9 @@ class AelivryaApp(ctk.CTk):
             2,
             lambda p: self._combo(p, self.band_var, ["2.4 GHz (recommended)", "5 GHz", "Auto"]),
         )
-        self.relay_port_entry = self._labelled(
-            cfg, "RELAY PORT", 1, 2, lambda p: self._entry(p, "8888")
+        self.hotspot_combo = self._labelled(
+            cfg, "SHARE TO", 1, 2, lambda p: self._combo(p, self.hotspot_var, ["(Auto-detect)"])
         )
-
-        self.hotspot_combo = self._combo(cfg, self.hotspot_var, ["(Auto-detect)"])
         for combo in (self.source_combo, self.vpn_combo):
             combo.bind("<<ComboboxSelected>>", lambda _e: self._refresh_telemetry())
 
@@ -609,11 +604,18 @@ class AelivryaApp(ctk.CTk):
         self.proxy_status_label.grid(row=0, column=1, sticky="ew", padx=(10, 12))
 
         self.proxy_host_entry = self._entry(self.proxy_frame, "127.0.0.1")
-        self.proxy_host_entry.configure(width=150)
+        self.proxy_host_entry.configure(width=140)
         self.proxy_host_entry.grid(row=0, column=2, padx=(0, 6))
         self.proxy_port_entry = self._entry(self.proxy_frame, "7890")
-        self.proxy_port_entry.configure(width=74)
-        self.proxy_port_entry.grid(row=0, column=3, padx=(0, 8))
+        self.proxy_port_entry.configure(width=70)
+        self.proxy_port_entry.grid(row=0, column=3, padx=(0, 10))
+
+        ctk.CTkLabel(
+            self.proxy_frame, text="RELAY", text_color=MUTED, font=ctk.CTkFont(family=MONO, size=9)
+        ).grid(row=0, column=4, padx=(0, 6))
+        self.relay_port_entry = self._entry(self.proxy_frame, "8888")
+        self.relay_port_entry.configure(width=66)
+        self.relay_port_entry.grid(row=0, column=5, padx=(0, 12))
 
         ctk.CTkButton(
             self.proxy_frame,
@@ -628,7 +630,14 @@ class AelivryaApp(ctk.CTk):
             text_color=SECOND,
             font=ctk.CTkFont(family=UI, size=10),
             command=self._refresh_proxy_status,
-        ).grid(row=0, column=4)
+        ).grid(row=0, column=6)
+
+        ctk.CTkLabel(
+            self.proxy_frame,
+            text="On the phone: Wi-Fi \u2192 this network \u2192 proxy \u2192 manual \u2192 gateway address above, relay port right.",
+            text_color="#5A636E",
+            font=ctk.CTkFont(family=UI, size=9),
+        ).grid(row=1, column=0, columnspan=7, sticky="w", pady=(8, 0))
         self.proxy_frame.grid_remove()
 
     # -------------------------------------------------------------------- log
@@ -642,6 +651,22 @@ class AelivryaApp(ctk.CTk):
         ctk.CTkFrame(log, fg_color=HAIR, height=1, corner_radius=0).grid(
             row=0, column=0, columnspan=3, sticky="ew", pady=(0, 6)
         )
+
+        self.devices_btn = ctk.CTkButton(
+            log,
+            text="DEVICES",
+            width=74,
+            height=22,
+            corner_radius=5,
+            border_width=1,
+            border_color=HAIR2,
+            fg_color="transparent",
+            hover_color=HAIR,
+            text_color=SECOND,
+            font=ctk.CTkFont(family=MONO, size=9),
+            command=self._open_devices,
+        )
+        self.devices_btn.grid(row=1, column=2, sticky="e", padx=(0, 8))
 
         self.log_chevron = ctk.CTkButton(
             log,
@@ -667,7 +692,7 @@ class AelivryaApp(ctk.CTk):
         self.log_last.grid(row=1, column=1, sticky="ew", padx=(8, 0))
 
         self.log_actions = ctk.CTkFrame(log, fg_color="transparent")
-        self.log_actions.grid(row=1, column=2, sticky="e")
+        self.log_actions.grid(row=1, column=3, sticky="e")
         for text, command in (
             ("Copy", self._copy_log),
             ("Save", self._save_log),
@@ -726,6 +751,384 @@ class AelivryaApp(ctk.CTk):
             self.geometry(f"{width}x{target}")
         except Exception:
             pass
+
+    # ---------------------------------------------------------------- devices
+
+    def _all_banned(self) -> set:
+        def split(value: str) -> set:
+            return {
+                part.strip().upper().replace("-", ":")
+                for part in (value or "").split(",")
+                if part.strip()
+            }
+
+        return split(getattr(self.config, "banned_macs", "")) | self._session_bans
+
+    def _policy_snapshot(self):
+        class Policy:
+            pass
+
+        policy = Policy()
+        policy.max_devices = getattr(self.config, "max_devices", 0)
+        policy.whitelist_only = getattr(self.config, "whitelist_only", False)
+        policy.whitelist_macs = getattr(self.config, "whitelist_macs", "")
+        policy.banned_macs = ",".join(sorted(self._all_banned()))
+        return policy
+
+    def _enforce_access(self) -> None:
+        if not self.controller.is_running:
+            return
+        try:
+            devices = clients_api.list_clients()
+        except Exception:
+            logger.debug("client enumeration failed", exc_info=True)
+            return
+
+        decision = access.decide(self._policy_snapshot(), devices)
+        block = decision["block"]
+        if block != self._last_block:
+            access.apply(block)
+            self._last_block = block
+            if block:
+                logger.info("Access rules updated: %s", access.summarise(block))
+
+    def _open_devices(self) -> None:
+        if self._devices_win is not None and self._devices_win.winfo_exists():
+            self._devices_win.focus()
+            self._refresh_devices()
+            return
+
+        win = ctk.CTkToplevel(self)
+        win.title("Devices")
+        win.geometry(f"{int(640 * self._ui_scale)}x{int(520 * self._ui_scale)}")
+        win.configure(fg_color=BG)
+        win.transient(self)
+        win.update_idletasks()
+        self._make_frameless(win)
+        self._paint_window_border(win)
+        win.geometry(
+            f"+{self.winfo_x() + (self.winfo_width() - int(640 * self._ui_scale)) // 2}"
+            f"+{self.winfo_y() + (self.winfo_height() - int(520 * self._ui_scale)) // 3}"
+        )
+        self._devices_win = win
+
+        ctk.CTkButton(
+            win,
+            text="\u2715",
+            width=34,
+            height=28,
+            corner_radius=0,
+            border_width=0,
+            fg_color="transparent",
+            hover_color="#4A1D22",
+            text_color=MUTED,
+            font=ctk.CTkFont(family=UI, size=10),
+            command=win.destroy,
+        ).place(relx=1.0, x=0, y=0, anchor="ne")
+
+        ctk.CTkLabel(
+            win, text="Devices", text_color=TEXT, font=ctk.CTkFont(family=DISPLAY, size=22)
+        ).pack(anchor="w", padx=22, pady=(18, 0))
+        self.devices_summary = ctk.CTkLabel(
+            win, text="", text_color=MUTED, font=ctk.CTkFont(family=MONO, size=9)
+        )
+        self.devices_summary.pack(anchor="w", padx=22, pady=(2, 12))
+
+        policy_row = ctk.CTkFrame(win, fg_color="transparent")
+        policy_row.pack(fill="x", padx=22)
+        ctk.CTkLabel(
+            policy_row, text="LIMIT", text_color=MUTED, font=ctk.CTkFont(family=MONO, size=9)
+        ).pack(side="left")
+        self.limit_entry = self._entry(policy_row, "0")
+        self.limit_entry.configure(width=56)
+        if getattr(self.config, "max_devices", 0):
+            self.limit_entry.insert(0, str(self.config.max_devices))
+        self.limit_entry.pack(side="left", padx=(6, 16))
+
+        self.whitelist_var = tk.BooleanVar(value=bool(getattr(self.config, "whitelist_only", False)))
+        ctk.CTkSwitch(
+            policy_row,
+            text="Allow only listed MACs",
+            variable=self.whitelist_var,
+            progress_color=ACCENT,
+            button_color="#D5D9E4",
+            button_hover_color="#FFFFFF",
+            text_color=SECOND,
+            font=ctk.CTkFont(family=UI, size=10),
+        ).pack(side="left", padx=(0, 16))
+
+        ctk.CTkButton(
+            policy_row,
+            text="Apply",
+            width=70,
+            height=26,
+            corner_radius=5,
+            fg_color="#EDEFF2",
+            hover_color="#FFFFFF",
+            text_color="#0A0C0F",
+            font=ctk.CTkFont(family=UI, size=10, weight="bold"),
+            command=self._apply_policy,
+        ).pack(side="left")
+
+        ctk.CTkButton(
+            policy_row,
+            text="MAC lists",
+            width=80,
+            height=26,
+            corner_radius=5,
+            border_width=1,
+            border_color=HAIR2,
+            fg_color="transparent",
+            hover_color=HAIR,
+            text_color=SECOND,
+            font=ctk.CTkFont(family=UI, size=10),
+            command=self._open_mac_lists,
+        ).pack(side="right", padx=(0, 8))
+
+        ctk.CTkButton(
+            policy_row,
+            text="Clear blocks",
+            width=96,
+            height=26,
+            corner_radius=5,
+            border_width=1,
+            border_color=HAIR2,
+            fg_color="transparent",
+            hover_color=HAIR,
+            text_color=SECOND,
+            font=ctk.CTkFont(family=UI, size=10),
+            command=self._clear_blocks,
+        ).pack(side="right")
+
+        self.device_list = ctk.CTkScrollableFrame(
+            win, fg_color=RAIL, corner_radius=6, scrollbar_button_color=HAIR2
+        )
+        self.device_list.pack(fill="both", expand=True, padx=22, pady=(12, 8))
+
+        ctk.CTkLabel(
+            win,
+            text="Kick blocks the device now. Ban also keeps it out after it rejoins.",
+            text_color="#5A636E",
+            font=ctk.CTkFont(family=UI, size=9),
+        ).pack(anchor="w", padx=22, pady=(0, 14))
+
+        self._refresh_devices()
+
+    def _refresh_devices(self) -> None:
+        win = self._devices_win
+        if win is None or not win.winfo_exists():
+            self._devices_win = None
+            return
+
+        try:
+            devices = clients_api.list_clients()
+        except Exception:
+            devices = []
+
+        decision = access.decide(self._policy_snapshot(), devices)
+        self.devices_summary.configure(
+            text=f"{len(devices)} connected  ·  {len(decision['block'])} blocked"
+        )
+
+        for child in self.device_list.winfo_children():
+            child.destroy()
+
+        if not devices:
+            ctk.CTkLabel(
+                self.device_list,
+                text="No devices on the hotspot.",
+                text_color=MUTED,
+                font=ctk.CTkFont(family=UI, size=10),
+            ).pack(anchor="w", padx=10, pady=12)
+            return
+
+        for device in devices:
+            row = ctk.CTkFrame(self.device_list, fg_color="transparent")
+            row.pack(fill="x", pady=2)
+            row.grid_columnconfigure(1, weight=1)
+
+            blocked = device["ip"] in decision["block"]
+            ctk.CTkLabel(
+                row,
+                text="\u25cf",
+                text_color=BAD if blocked else OK,
+                font=ctk.CTkFont(family=UI, size=8),
+            ).grid(row=0, column=0, padx=(8, 6))
+            ctk.CTkLabel(
+                row,
+                text=f"{device['ip']}   {device['mac']}",
+                text_color=SECOND if blocked else TEXT,
+                anchor="w",
+                font=ctk.CTkFont(family=MONO, size=10),
+            ).grid(row=0, column=1, sticky="w")
+
+            ctk.CTkButton(
+                row,
+                text="Kick",
+                width=52,
+                height=24,
+                corner_radius=5,
+                border_width=1,
+                border_color=HAIR2,
+                fg_color="transparent",
+                hover_color=HAIR,
+                text_color=SECOND,
+                font=ctk.CTkFont(family=UI, size=9),
+                command=lambda d=device: self._kick(d),
+            ).grid(row=0, column=2, padx=4)
+
+            ctk.CTkButton(
+                row,
+                text="Ban",
+                width=52,
+                height=24,
+                corner_radius=5,
+                border_width=1,
+                border_color="#3A1B1F",
+                fg_color="transparent",
+                hover_color="#2A1518",
+                text_color=BAD,
+                font=ctk.CTkFont(family=UI, size=9),
+                command=lambda d=device: self._ban(d),
+            ).grid(row=0, column=3, padx=(0, 8))
+
+    def _open_mac_lists(self) -> None:
+        win = ctk.CTkToplevel(self)
+        win.title("MAC lists")
+        win.geometry(f"{int(520 * self._ui_scale)}x{int(440 * self._ui_scale)}")
+        win.configure(fg_color=BG)
+        win.transient(self._devices_win or self)
+        win.update_idletasks()
+        self._make_frameless(win)
+        self._paint_window_border(win)
+        win.bind("<Button-1>", lambda event: self._start_move(event, win))
+        win.bind("<B1-Motion>", lambda event: self._do_move(event, win))
+
+        ctk.CTkButton(
+            win,
+            text="\u2715",
+            width=34,
+            height=28,
+            corner_radius=0,
+            border_width=0,
+            fg_color="transparent",
+            hover_color="#4A1D22",
+            text_color=MUTED,
+            font=ctk.CTkFont(family=UI, size=10),
+            command=win.destroy,
+        ).place(relx=1.0, x=0, y=0, anchor="ne")
+
+        ctk.CTkLabel(
+            win, text="MAC lists", text_color=TEXT, font=ctk.CTkFont(family=DISPLAY, size=20)
+        ).pack(anchor="w", padx=20, pady=(16, 2))
+        ctk.CTkLabel(
+            win,
+            text="one address per line, e.g. AA:BB:CC:DD:EE:FF",
+            text_color=MUTED,
+            font=ctk.CTkFont(family=MONO, size=9),
+        ).pack(anchor="w", padx=20, pady=(0, 10))
+
+        def block(title: str, value: str):
+            ctk.CTkLabel(
+                win, text=title, text_color=MUTED, font=ctk.CTkFont(family=MONO, size=9)
+            ).pack(anchor="w", padx=20, pady=(6, 4))
+            box = ctk.CTkTextbox(
+                win,
+                height=110,
+                fg_color=RAIL,
+                border_width=1,
+                border_color=HAIR,
+                corner_radius=6,
+                text_color=SECOND,
+                font=ctk.CTkFont(family=MONO, size=10),
+                wrap="none",
+            )
+            box.pack(fill="x", padx=20)
+            box.insert("1.0", value)
+            return box
+
+        whitelist_box = block("ALLOWED (used when 'allow only listed MACs' is on)",
+                              "\n".join(self._split_macs(getattr(self.config, "whitelist_macs", ""))))
+        banned_box = block("BANNED", "\n".join(sorted(self._all_banned())))
+
+        status = ctk.CTkLabel(
+            win, text="", text_color=MUTED, font=ctk.CTkFont(family=UI, size=9)
+        )
+        status.pack(anchor="w", padx=20, pady=(8, 0))
+
+        def save() -> None:
+            self.config.whitelist_macs = ",".join(
+                self._split_macs(whitelist_box.get("1.0", "end"))
+            )
+            self.config.banned_macs = ",".join(
+                self._split_macs(banned_box.get("1.0", "end"))
+            )
+            save_config(self.config)
+            self._session_bans.clear()
+            self._last_block = {}
+            self._enforce_access()
+            if self._devices_win is not None and self._devices_win.winfo_exists():
+                self._refresh_devices()
+            status.configure(text="Saved.")
+            logger.info("MAC lists updated")
+
+        ctk.CTkButton(
+            win,
+            text="Save",
+            height=34,
+            corner_radius=6,
+            fg_color="#EDEFF2",
+            hover_color="#FFFFFF",
+            text_color="#0A0C0F",
+            font=ctk.CTkFont(family=UI, size=11, weight="bold"),
+            command=save,
+        ).pack(anchor="w", padx=20, pady=(12, 16))
+
+    @staticmethod
+    def _split_macs(value: str) -> list:
+        parts = []
+        for chunk in (value or "").replace(",", "\n").splitlines():
+            mac = chunk.strip().upper().replace("-", ":")
+            if mac:
+                parts.append(mac)
+        return parts
+
+    def _kick(self, device: dict) -> None:
+        self._session_bans.add(device["mac"].upper())
+        self._enforce_access()
+        self._refresh_devices()
+
+    def _ban(self, device: dict) -> None:
+        mac = device["mac"].upper()
+        existing = {
+            part.strip().upper()
+            for part in (getattr(self.config, "banned_macs", "") or "").split(",")
+            if part.strip()
+        }
+        existing.add(mac)
+        self.config.banned_macs = ",".join(sorted(existing))
+        save_config(self.config)
+        logger.info("Banned %s", mac)
+        self._enforce_access()
+        self._refresh_devices()
+
+    def _apply_policy(self) -> None:
+        try:
+            self.config.max_devices = int(self.limit_entry.get().strip() or "0")
+        except ValueError:
+            self.config.max_devices = 0
+        self.config.whitelist_only = bool(self.whitelist_var.get())
+        save_config(self.config)
+        self._last_block = {}
+        self._enforce_access()
+        self._refresh_devices()
+
+    def _clear_blocks(self) -> None:
+        self._session_bans.clear()
+        self._last_block = {}
+        access.clear()
+        logger.info("Cleared device blocks")
+        self._refresh_devices()
 
     # ------------------------------------------------------------------ modes
 
@@ -790,6 +1193,21 @@ class AelivryaApp(ctk.CTk):
 
     def _apply_frameless(self) -> None:
         self._frameless = self._make_frameless(self)
+        self._paint_window_border()
+
+    def _paint_window_border(self, window=None) -> None:
+        """Colour the DWM frame so the 1px system border disappears into the app."""
+        target = window or self
+        try:
+            import ctypes
+
+            handle = ctypes.windll.user32.GetParent(target.winfo_id())
+            colour = ctypes.c_uint(0x000F0C0A)  # 0x00BBGGRR -> #0A0C0F
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                handle, 34, ctypes.byref(colour), ctypes.sizeof(colour)
+            )
+        except Exception:
+            logger.debug("border colour unavailable", exc_info=True)
 
     def _start_move(self, event, window=None) -> None:
         target = window or self
@@ -1237,6 +1655,10 @@ class AelivryaApp(ctk.CTk):
             proxy_host=self.proxy_host_entry.get().strip(),
             proxy_port=proxy_port,
             relay_port=relay_port,
+            max_devices=getattr(self.config, "max_devices", 0),
+            whitelist_only=getattr(self.config, "whitelist_only", False),
+            whitelist_macs=getattr(self.config, "whitelist_macs", ""),
+            banned_macs=getattr(self.config, "banned_macs", ""),
         )
 
     def _save_settings(self) -> None:
@@ -1423,6 +1845,12 @@ class AelivryaApp(ctk.CTk):
                     logger.exception("Status poll failed")
 
             threading.Thread(target=worker, daemon=True, name="status-poll").start()
+
+        self._devices_ticks += 1
+        if self._devices_ticks % 3 == 0:
+            threading.Thread(target=self._enforce_access, daemon=True).start()
+            if self._devices_win is not None and self._devices_win.winfo_exists():
+                self.after(0, self._refresh_devices)
 
         self.after(5000, self._poll_status)
 
