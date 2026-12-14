@@ -1,4 +1,4 @@
-﻿"""Generates assets/app.ico (multi-size) and assets/icon.png from the Aelivrya mark."""
+"""Generates assets/app.ico (multi-size) and assets/icon.png from the Aelivrya mark."""
 
 from pathlib import Path
 
@@ -77,7 +77,8 @@ master.save(
 )
 
 # a big copy for docs / social previews
-render(44).save(OUT / "icon-44.png")
+for size in (44, 56, 72, 88, 112, 128):
+    render(size).save(OUT / f"icon-{size}.png")
 render(512).save(OUT / "icon-512.png")
 
 for p in sorted(OUT.iterdir()):

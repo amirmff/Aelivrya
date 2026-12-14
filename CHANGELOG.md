@@ -4,7 +4,36 @@ All notable changes to **Aelivrya** (formerly VPNShare). The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [semantic versioning](https://semver.org/).
 
-## [0.6.0] — unreleased
+## [0.7.0] — unreleased
+
+### Added
+
+- **In-app updates.** On launch Aelivrya asks the GitHub releases API whether a newer version
+  exists. If it does, an `UPDATE x.y.z` chip appears in the header; it opens a frameless dialog
+  with the release notes and *Download and restart*. The download goes to `%TEMP%`, its SHA-256
+  is checked against the digest GitHub publishes for the asset when present, and a detached
+  PowerShell helper waits for this process to exit before replacing the executable and
+  relaunching it. Offline, rate-limited or malformed responses are ignored silently; updates are
+  refused unless running as the packaged `.exe`.
+
+### Changed
+
+- **Frameless window with its own title bar.** The native caption is stripped with Win32
+  `SetWindowLong`, keeping `WS_THICKFRAME`, the taskbar entry and Alt-Tab, so resize, minimise
+  and maximise still work — all four transitions are verified. The custom bar shows the app name
+  and carries drag, double-click-to-maximise, minimise, maximise and close.
+- **Crisp rail mark.** The icon is rendered at 44/56/72/88/112/128 px and the closest size to the
+  display scale is chosen (56 px at 100%) instead of scaling a single bitmap.
+- Version is single-sourced in `src/version.py`, so the rail label and the update check agree.
+
+### Fixed
+
+- **Telemetry showed `—` while a tunnel was selected.** It read the last *saved* config rather
+  than the live controls, so the interface, relay port and client count were blank until settings
+  were saved. It now reads the current combos and updates on selection.
+- Log chevron hit area enlarged from 20×20 to 28×22.
+
+## [0.6.0] — released
 
 ### Changed
 

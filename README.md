@@ -114,6 +114,16 @@ system proxy will work that way — browsers do, most games don't.
 - A Wi-Fi adapter that supports Mobile Hotspot (most laptops)
 - A VPN or proxy client already connected
 
+## Updates
+
+The packaged app checks this repository's releases on launch. When a newer version exists, an
+`UPDATE x.y.z` chip appears in the header; it opens the release notes with a **Download and
+restart** action. The new executable is downloaded to `%TEMP%`, its SHA-256 is verified against
+the digest GitHub publishes for the asset, and a detached helper swaps it in after the app exits.
+
+Running from source, offline, or with the API rate-limited: the check silently does nothing.
+Nothing is installed without your click.
+
 ## Build
 
 ```powershell
@@ -140,6 +150,8 @@ Aelivrya/
 ├── src/
 │   ├── ui/app.py              customtkinter interface
 │   ├── ui/icon.py             window icon + taskbar AppUserModelID
+│   ├── updater.py             GitHub release check + self-replace
+│   ├── version.py             single source of the version string
 │   ├── sharing_controller.py  orchestrates start/stop, owns hotspot lifecycle
 │   ├── hotspot_manager.py     WinRT Mobile Hotspot control
 │   ├── ics_manager.py         ICS via HNetCfg COM

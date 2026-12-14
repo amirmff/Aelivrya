@@ -1,5 +1,6 @@
 import logging
 import math
+import sys
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
@@ -13,6 +14,8 @@ from src.logger import set_ui_callback
 from src.sharing_controller import SharingController, SharingState, SharingStatus
 from src.system_proxy import read_system_proxy, resolve_upstream_proxy
 from src.ui.icon import apply_window_icon, asset_path, set_app_user_model_id
+from src import updater
+from src.version import VERSION
 
 logger = logging.getLogger("aelivrya")
 
@@ -67,6 +70,7 @@ class AelivryaApp(ctk.CTk):
         self.geometry("1060x744")
         self.minsize(960, 690)
         self.configure(fg_color=BG)
+        apply_window_icon(self)
 
         self.config = load_config()
         self.adapters: list[NetworkAdapter] = []
@@ -78,6 +82,8 @@ class AelivryaApp(ctk.CTk):
         self._log_expanded = False
         self._aura = None
         self._header_mark = None
+        self._drag_offset = None
+        self._update_info = None
 
         self._build_ui()
         self._wire_focus()
@@ -87,17 +93,25 @@ class AelivryaApp(ctk.CTk):
         self._on_mode_change(self.mode_var.get())
         self._refresh_proxy_status()
         self._poll_status()
+        self.after(400, self._apply_frameless)
+        self.after(1500, self._check_updates_async)
 
     # ------------------------------------------------------------------ shell
 
     def _build_ui(self) -> None:
-        self.grid_columnconfigure(1, weight=1)
-        self.grid_rowconfigure(0, weight=1)
+        try:
+            self._ui_scale = float(ctk.ScalingTracker.get_window_scaling(self))
+        except Exception:
+            self._ui_scale = 1.0
 
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(1, weight=1)
+
+        self._build_titlebar()
         self._build_rail()
 
         main = ctk.CTkFrame(self, fg_color=BG, corner_radius=0)
-        main.grid(row=0, column=1, sticky="nsew")
+        main.grid(row=1, column=1, sticky="nsew")
         main.grid_columnconfigure(0, weight=1)
         main.grid_rowconfigure(4, weight=1)
         self._main = main
@@ -110,20 +124,16 @@ class AelivryaApp(ctk.CTk):
 
     def _build_rail(self) -> None:
         rail = ctk.CTkFrame(self, fg_color=RAIL, corner_radius=0, width=86)
-        rail.grid(row=0, column=0, sticky="ns")
+        rail.grid(row=1, column=0, sticky="ns")
         rail.grid_propagate(False)
         rail.grid_columnconfigure(0, weight=1)
 
-        mark_path = asset_path("icon-44.png")
-        if mark_path is not None:
-            try:
-                image = tk.PhotoImage(file=str(mark_path))
-                self._header_mark = image
-                tk.Label(rail, image=image, bg=RAIL, bd=0, highlightthickness=0).grid(
-                    row=0, column=0, pady=(22, 30)
-                )
-            except Exception:
-                logger.debug("header mark unavailable", exc_info=True)
+        mark = self._rail_mark()
+        if mark is not None:
+            self._header_mark = mark
+            tk.Label(rail, image=mark, bg=RAIL, bd=0, highlightthickness=0).grid(
+                row=0, column=0, pady=(22, 30)
+            )
 
         modes = ctk.CTkFrame(rail, fg_color="transparent")
         modes.grid(row=1, column=0, sticky="ew")
@@ -150,7 +160,7 @@ class AelivryaApp(ctk.CTk):
             self.mode_buttons[label] = button
 
         ctk.CTkLabel(
-            rail, text="v0.6", text_color="#3D444D", font=ctk.CTkFont(family=MONO, size=9)
+            rail, text=f"v{VERSION}", text_color="#3D444D", font=ctk.CTkFont(family=MONO, size=9)
         ).grid(row=3, column=0, pady=(0, 4))
         ctk.CTkLabel(
             rail, text="@amirmff", text_color="#3D444D", font=ctk.CTkFont(family=MONO, size=9)
@@ -174,6 +184,23 @@ class AelivryaApp(ctk.CTk):
             text_color=MUTED,
             font=ctk.CTkFont(family=UI, size=11),
         ).grid(row=1, column=0, sticky="w", pady=(3, 0))
+
+        self.update_btn = ctk.CTkButton(
+            head,
+            text="",
+            width=128,
+            height=26,
+            corner_radius=5,
+            border_width=1,
+            border_color="#2A343D",
+            fg_color="#12171C",
+            hover_color="#1A2128",
+            text_color=ACCENT,
+            font=ctk.CTkFont(family=MONO, size=9),
+            command=self._open_update_dialog,
+        )
+        self.update_btn.grid(row=0, column=1, rowspan=2, sticky="e")
+        self.update_btn.grid_remove()
 
         ctk.CTkFrame(head, fg_color=HAIR, height=1, corner_radius=0).grid(
             row=2, column=0, columnspan=2, sticky="ew", pady=(16, 0)
@@ -533,6 +560,8 @@ class AelivryaApp(ctk.CTk):
         )
 
         self.hotspot_combo = self._combo(cfg, self.hotspot_var, ["(Auto-detect)"])
+        for combo in (self.source_combo, self.vpn_combo):
+            combo.bind("<<ComboboxSelected>>", lambda _e: self._refresh_telemetry())
 
         switches = ctk.CTkFrame(cfg, fg_color="transparent")
         switches.grid(row=2, column=0, columnspan=3, sticky="w", pady=(2, 0))
@@ -617,8 +646,8 @@ class AelivryaApp(ctk.CTk):
         self.log_chevron = ctk.CTkButton(
             log,
             text="\u25b8",
-            width=20,
-            height=20,
+            width=28,
+            height=22,
             corner_radius=4,
             fg_color="transparent",
             hover_color=HAIR,
@@ -700,6 +729,283 @@ class AelivryaApp(ctk.CTk):
 
     # ------------------------------------------------------------------ modes
 
+    # ------------------------------------------------------------- title bar
+
+    def _build_titlebar(self) -> None:
+        bar = ctk.CTkFrame(self, fg_color=BG, corner_radius=0, height=40)
+        bar.grid(row=0, column=0, columnspan=2, sticky="ew")
+        bar.grid_propagate(False)
+        bar.grid_columnconfigure(1, weight=1)
+
+        title = ctk.CTkLabel(
+            bar,
+            text="AELIVRYA",
+            text_color="#3F4650",
+            font=ctk.CTkFont(family=MONO, size=8),
+        )
+        title.grid(row=0, column=0, sticky="w", padx=(16, 0))
+
+        for widget in (bar, title):
+            widget.bind("<Button-1>", self._start_move)
+            widget.bind("<B1-Motion>", self._do_move)
+            widget.bind("<Double-Button-1>", lambda _e: self._toggle_max())
+
+        specs = (
+            ("min", "\u2013", self._minimise),
+            ("max", "\u25a1", self._toggle_max),
+            ("close", "\u2715", self._close),
+        )
+        for index, (key, glyph, command) in enumerate(specs):
+            button = ctk.CTkButton(
+                bar,
+                text=glyph,
+                width=46,
+                height=40,
+                corner_radius=0,
+                border_width=0,
+                fg_color="transparent",
+                hover_color="#4A1D22" if key == "close" else "#141A1F",
+                text_color="#6B737E",
+                font=ctk.CTkFont(family=UI, size=11),
+                command=command,
+            )
+            button.grid(row=0, column=2 + index, sticky="e")
+            self._win_buttons = getattr(self, "_win_buttons", {})
+            self._win_buttons[key] = button
+
+    def _make_frameless(self, window) -> bool:
+        """Strip WS_CAPTION, keeping resize borders, taskbar presence and Alt-Tab."""
+        try:
+            import ctypes
+
+            user32 = ctypes.windll.user32
+            handle = user32.GetParent(window.winfo_id())
+            style = user32.GetWindowLongW(handle, -16)
+            user32.SetWindowLongW(handle, -16, style & ~0x00C00000)
+            user32.SetWindowPos(handle, 0, 0, 0, 0, 0, 0x0027)  # FRAMECHANGED
+            return True
+        except Exception:
+            logger.debug("frameless mode unavailable", exc_info=True)
+            return False
+
+    def _apply_frameless(self) -> None:
+        self._frameless = self._make_frameless(self)
+
+    def _start_move(self, event, window=None) -> None:
+        target = window or self
+        self._drag_offset = (event.x_root - target.winfo_x(), event.y_root - target.winfo_y())
+
+    def _do_move(self, event, window=None) -> None:
+        target = window or self
+        if not self._drag_offset or target.state() == "zoomed":
+            return
+        dx, dy = self._drag_offset
+        target.geometry(f"+{event.x_root - dx}+{event.y_root - dy}")
+
+    def _minimise(self) -> None:
+        self.iconify()
+
+    def _toggle_max(self) -> None:
+        try:
+            self.state("normal" if self.state() == "zoomed" else "zoomed")
+        except Exception:
+            pass
+
+    def _close(self) -> None:
+        self.on_closing()
+
+    # --------------------------------------------------------------- telemetry
+
+    def _refresh_telemetry(self, clients: int = 0) -> None:
+        if not hasattr(self, "telemetry"):
+            return
+        if self.mode_var.get() == "System proxy":
+            interface = self._name_from_display(self.source_var.get())
+        else:
+            interface = self._name_from_display(self.vpn_var.get())
+        try:
+            relay = (self.relay_port_entry.get() or "8888").strip()
+        except Exception:
+            relay = "8888"
+        self.telemetry["interface"].configure(text=interface or "\u2014")
+        self.telemetry["clients"].configure(text=str(clients))
+        self.telemetry["relay"].configure(text=relay or "8888")
+
+    def _rail_mark(self):
+        scale = getattr(self, "_ui_scale", 1.0)
+        target = max(44, int(round(56 * scale)))
+        for size in (44, 56, 72, 88, 112, 128):
+            if size < target:
+                continue
+            path = asset_path(f"icon-{size}.png")
+            if path is None:
+                continue
+            try:
+                return tk.PhotoImage(file=str(path))
+            except Exception:
+                logger.debug("rail mark %s unreadable", size, exc_info=True)
+        return None
+
+    # ----------------------------------------------------------------- updates
+
+    def _check_updates_async(self) -> None:
+        def worker() -> None:
+            try:
+                info = updater.check(VERSION)
+            except Exception:
+                info = None
+            if info:
+                self.after(0, lambda: self._show_update_badge(info))
+
+        threading.Thread(target=worker, daemon=True, name="update-check").start()
+
+    def _show_update_badge(self, info: dict) -> None:
+        self._update_info = info
+        self.update_btn.configure(text=f"UPDATE {info['version']}")
+        self.update_btn.grid()
+
+    def _open_update_dialog(self) -> None:
+        info = self._update_info
+        if not info:
+            return
+
+        win = ctk.CTkToplevel(self)
+        win.title(f"Update {info['version']}")
+        win.geometry("560x430")
+        win.configure(fg_color=BG)
+        win.transient(self)
+        win.grab_set()
+        win.update_idletasks()
+        self._make_frameless(win)
+        win.geometry(
+            f"560x430+{self.winfo_x() + (self.winfo_width() - 560) // 2}"
+            f"+{self.winfo_y() + (self.winfo_height() - 430) // 3}"
+        )
+
+        win.bind("<Button-1>", lambda event: self._start_move(event, win))
+        win.bind("<B1-Motion>", lambda event: self._do_move(event, win))
+
+        ctk.CTkButton(
+            win,
+            text="\u2715",
+            width=34,
+            height=28,
+            corner_radius=0,
+            border_width=0,
+            fg_color="transparent",
+            hover_color="#4A1D22",
+            text_color="#6B737E",
+            font=ctk.CTkFont(family=UI, size=10),
+            command=win.destroy,
+        ).place(relx=1.0, x=0, y=0, anchor="ne")
+
+        ctk.CTkLabel(
+            win,
+            text=f"Aelivrya {info['version']}",
+            text_color=TEXT,
+            font=ctk.CTkFont(family=DISPLAY, size=22),
+        ).pack(anchor="w", padx=22, pady=(20, 2))
+        ctk.CTkLabel(
+            win,
+            text=f"you are running {VERSION}",
+            text_color=MUTED,
+            font=ctk.CTkFont(family=MONO, size=9),
+        ).pack(anchor="w", padx=22, pady=(0, 12))
+
+        notes = ctk.CTkTextbox(
+            win,
+            height=210,
+            fg_color=RAIL,
+            border_width=1,
+            border_color=HAIR,
+            corner_radius=6,
+            text_color=SECOND,
+            font=ctk.CTkFont(family=MONO, size=10),
+            wrap="word",
+        )
+        notes.pack(fill="both", expand=True, padx=22)
+        notes.insert("1.0", info.get("notes") or "No release notes provided.")
+        notes.configure(state="disabled")
+
+        status = ctk.CTkLabel(
+            win, text="", text_color=MUTED, font=ctk.CTkFont(family=UI, size=10)
+        )
+        status.pack(anchor="w", padx=22, pady=(8, 0))
+
+        row = ctk.CTkFrame(win, fg_color="transparent")
+        row.pack(fill="x", padx=22, pady=14)
+
+        ctk.CTkButton(
+            row,
+            text="Download and restart",
+            height=36,
+            corner_radius=6,
+            fg_color="#EDEFF2",
+            hover_color="#FFFFFF",
+            text_color="#0A0C0F",
+            font=ctk.CTkFont(family=UI, size=12, weight="bold"),
+            command=lambda: self._install_update(win, status),
+        ).pack(side="left")
+
+        ctk.CTkButton(
+            row,
+            text="Later",
+            height=36,
+            width=90,
+            corner_radius=6,
+            border_width=1,
+            border_color=HAIR2,
+            fg_color="transparent",
+            hover_color=HAIR,
+            text_color=SECOND,
+            font=ctk.CTkFont(family=UI, size=11),
+            command=win.destroy,
+        ).pack(side="left", padx=(10, 0))
+
+        ctk.CTkLabel(
+            row,
+            text="unverified build · from GitHub releases",
+            text_color="#4A525C",
+            font=ctk.CTkFont(family=MONO, size=8),
+        ).pack(side="right")
+
+    def _install_update(self, win, status) -> None:
+        info = self._update_info or {}
+        if not getattr(sys, "frozen", False):
+            status.configure(
+                text="Updates can only be installed from the packaged .exe — run from source to skip this."
+            )
+            return
+        if not info.get("url"):
+            status.configure(text="This release has no Aelivrya.exe asset.")
+            return
+
+        status.configure(text="Downloading…")
+
+        def worker() -> None:
+            try:
+                path = updater.download(
+                    info["url"],
+                    lambda done, total: self.after(
+                        0,
+                        lambda: status.configure(
+                            text=f"Downloading… {done // 1048576} MB"
+                            + (f" / {total // 1048576} MB" if total else "")
+                        ),
+                    ),
+                )
+                if not updater.verify(path, info.get("digest", "")):
+                    self.after(0, lambda: status.configure(text="Download failed verification — not installed."))
+                    return
+                self.after(0, lambda: status.configure(text="Verified. Restarting to install…"))
+                self.after(700, lambda: updater.install(path))
+                self.after(1600, self.destroy)
+            except Exception as exc:
+                message = str(exc)
+                self.after(0, lambda: status.configure(text=f"Update failed: {message}"))
+
+        threading.Thread(target=worker, daemon=True, name="update-download").start()
+
     def _set_mode(self, value: str) -> None:
         self.mode_var.set(value)
         self._on_mode_change(value)
@@ -722,6 +1028,7 @@ class AelivryaApp(ctk.CTk):
         else:
             self.vpn_combo.configure(state="readonly")
             self.proxy_frame.grid_remove()
+        self._refresh_telemetry()
 
     # ------------------------------------------------------------------ focus
 
@@ -857,6 +1164,7 @@ class AelivryaApp(ctk.CTk):
             self.hotspot_combo.set("(Auto-detect)")
 
         self._auto_select_adapters()
+        self._refresh_telemetry()
         logger.info("Found %d adapters", len(self.adapters))
 
     def _auto_select_adapters(self) -> None:
@@ -998,16 +1306,7 @@ class AelivryaApp(ctk.CTk):
         else:
             self.toggle_btn.configure(state="disabled")
 
-        mode = getattr(self.config, "sharing_mode", "vpn_adapter")
-        interface = (
-            getattr(self.config, "source_adapter", "") or "\u2014"
-            if mode == "system_proxy"
-            else getattr(self.config, "vpn_adapter", "") or "\u2014"
-        )
-        self.telemetry["interface"].configure(text=interface)
-        self.telemetry["clients"].configure(text=str(status.hotspot_clients))
-        relay = getattr(self.config, "relay_port", 8888) or 8888
-        self.telemetry["relay"].configure(text=str(relay))
+        self._refresh_telemetry(status.hotspot_clients)
 
         if state == SharingState.ERROR:
             self._show_alert(status.message)
