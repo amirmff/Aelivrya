@@ -1,11 +1,13 @@
-"""Emit the Windows version resource PyInstaller embeds in the exe."""
+"""Emit the Windows version resource PyInstaller embeds in the exe.
+
+Run from anywhere: the repository root is derived from this file's location.
+"""
+import sys
 from pathlib import Path
 
-ROOT = Path(r"C:\Users\Parnas\Documents\Aelivrya")
-sys_path = ROOT / "src"
-import sys
-
+ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+
 from src.version import VERSION
 
 parts = [int(p) for p in (VERSION.split(".") + ["0", "0", "0"])[:4]]
@@ -39,7 +41,8 @@ content = f"""VSVersionInfo(
   ]
 )
 """
+
 target = ROOT / "build" / "version_info.txt"
 target.parent.mkdir(exist_ok=True)
 target.write_text(content, encoding="utf-8")
-print(target, "for", VERSION)
+print(f"{target} for {VERSION}")
