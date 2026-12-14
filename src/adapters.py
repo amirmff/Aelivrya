@@ -21,7 +21,7 @@ class NetworkAdapter:
     @property
     def display_name(self) -> str:
         status_icon = "●" if self.status.lower() == "up" else "○"
-        return f"{status_icon} {self.name} — {self.description} [{self.status}]"
+        return f"{status_icon} {self.name} [{self.status}]"
 
     @property
     def is_up(self) -> bool:

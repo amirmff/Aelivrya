@@ -153,24 +153,25 @@ Aelivrya/
 
 ## Design
 
-A small, deliberate token set rather than ad-hoc styling:
+An instrument panel, not a settings form: a rail for the mode, a radial dial for state, telemetry
+in mono, and a hairline grid for the fields. The dial's ring, ticks and centre arch are drawn
+per state; the glow behind it is a pre-rendered asset, since Tk has no gradients.
 
-| Token | Value | Use | Contrast |
+| Token | Value | Use | Contrast on `BG` |
 |---|---|---|---|
-| `BG` | `#0e1016` | window | — |
-| `CARD` | `#151822` | grouped panels | — |
-| `INSET` | `#1c2030` | fields, segmented control | — |
-| `BORDER` | `#242a3a` | 1px panel edges | — |
-| `TEXT` | `#e7e9f0` | primary text | 14.6:1 |
-| `MUTED` | `#98a2b6` | field labels | 6.9:1 |
-| `DIM` | `#8a93a8` | section labels, footer | 5.75:1 |
-| `ACCENT` | `#a78bfa` | brand, focus ring | — |
-| `OK` / `WARN` / `BAD` | `#22c55e` / `#fbbf24` / `#ef4444` | state | — |
+| `BG` | `#0A0C0F` | window | — |
+| `RAIL` | `#07090B` | mode rail, log surface | — |
+| `PANEL` | `#0F1317` | fields | — |
+| `HAIR` | `#1A1F26` | 1px rules, rings | — |
+| `TEXT` | `#E8EAED` | headings, values | 16.3:1 |
+| `SECOND` | `#98A2AE` | body copy | 7.6:1 |
+| `MUTED` | `#7C8590` | labels, metadata | 5.2:1 |
+| `ACCENT` | `#A78BFA` | brand, dial, focus ring | 7.2:1 |
+| `OK` / `WARN` / `BAD` | `#5BE3A6` / `#F2B455` / `#F2686B` | state | 12.1 / 10.7 / 6.5:1 |
 
-**Accessibility.** Every text token measures at least 4.5:1 against the surface it sits on;
-every interactive control takes keyboard focus and draws a 2px accent ring; failures raise a
-persistent inline alert with the reason, a recovery hint and a Dismiss action rather than a
-transient message.
+**Accessibility.** Every text token measures at least 5.2:1 against the background; every
+interactive control takes keyboard focus and draws a 2px accent ring; failures raise a persistent
+inline alert with the reason, a recovery hint and a Dismiss action rather than a transient message.
 
 ## What it changes on your PC
 

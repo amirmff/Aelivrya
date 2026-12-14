@@ -4,7 +4,33 @@ All notable changes to **Aelivrya** (formerly VPNShare). The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [semantic versioning](https://semver.org/).
 
-## [0.5.0] — unreleased
+## [0.6.0] — unreleased
+
+### Changed
+
+- **The interface was rebuilt as an instrument panel.** The card stack was the problem: three
+  identical rounded panels stacked vertically is a dashboard template, not a design.
+  - **Rail** (86px) carries the brand mark and the mode selector as a vertical switch, so the
+    form below keeps its width.
+  - **Radial dial** replaces the status pill and the coloured dot: 72 tick marks, a state ring,
+    a rotating arc while starting/stopping, and the tunnel arch at its centre instead of
+    repeating the state word. The state headline now carries the type hierarchy.
+  - **Telemetry column**: interface, connected clients and relay port on hairline rules, set in
+    monospaced figures, rather than a sentence of status text.
+  - **Hairline form grid**: three labelled columns with a rule under the header, no card fills.
+    Labels sit above their fields in 9px mono.
+  - **Bone-white primary button** (`#EDEFF2`); violet is reserved for the dial, the active mode
+    and the focus ring, so the accent reads as a signal rather than decoration.
+  - **Collapsible log drawer** replaces the permanently-open textbox: one line by default, and
+    the window grows 150px (clamped to the screen) when opened so the form is never squeezed.
+
+- Adapter labels shortened to `name [status]`, which stopped the combo clipping the description.
+- Dial geometry scales with the window-scaling factor; at 100% the canvas is 320px with a
+  300px ring.
+- The radial glow behind the dial is a pre-rendered PNG (`tools/make_aura.py`) because Tk cannot
+  draw gradients; Pillow stays out of the runtime bundle.
+
+## [0.5.0] — released
 
 ### Changed
 
