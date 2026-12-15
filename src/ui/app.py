@@ -1559,10 +1559,8 @@ class AelivryaApp(ctk.CTk):
                 if not updater.verify(path, info.get("digest", "")):
                     self.after(0, lambda: status.configure(text="Download failed verification — not installed."))
                     return
-                self.after(0, lambda: status.configure(text="Verified. Unpacking…"))
-                folder = updater.unpack(path)
-                self.after(0, lambda: status.configure(text="Restarting to install…"))
-                self.after(700, lambda: updater.install(folder))
+                self.after(0, lambda: status.configure(text="Verified. Restarting to install…"))
+                self.after(700, lambda: updater.install(path))
                 self.after(1600, self.destroy)
             except Exception as exc:
                 message = str(exc)

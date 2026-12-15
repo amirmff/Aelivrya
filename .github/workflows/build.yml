@@ -41,15 +41,14 @@ jobs:
         shell: pwsh
         run: |
           python -m PyInstaller `
-            --noconfirm --clean --onedir --windowed --uac-admin `
+            --noconfirm --clean --onefile --windowed --uac-admin `
             --name Aelivrya --version-file build/version_info.txt --icon assets/app.ico --add-data "assets;assets" --exclude-module PIL --collect-all customtkinter `
             main.py
 
-      - name: Package the release archive
+      - name: Sanity check the artefact
         shell: pwsh
         run: |
-          $folder = "dist\Aelivrya"
-          $exe = Join-Path $folder "Aelivrya.exe"
+          $exe = "dist\Aelivrya.exe"
           if (-not (Test-Path $exe)) { throw "Build produced no exe" }
           $mb = [math]::Round((Get-Item $exe).Length / 1MB, 1)
           Write-Host "Aelivrya.exe = $mb MB"
@@ -61,20 +60,17 @@ jobs:
             throw "Built exe is missing the UAC admin manifest"
           }
           Write-Host "Admin manifest present."
-          Compress-Archive -Path $folder -DestinationPath "dist\Aelivrya-win64.zip" -CompressionLevel Optimal
-          $zip = Get-Item "dist\Aelivrya-win64.zip"
-          Write-Host ("archive = {0} MB" -f [math]::Round($zip.Length / 1MB, 1))
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Aelivrya-win64
-          path: dist/Aelivrya-win64.zip
+          name: Aelivrya-exe
+          path: dist/Aelivrya.exe
           if-no-files-found: error
 
       - name: Attach to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/Aelivrya-win64.zip
+          files: dist/Aelivrya.exe
           generate_release_notes: false

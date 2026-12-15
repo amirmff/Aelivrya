@@ -48,15 +48,14 @@ Xray/sing-box TUN, Tailscale, or anything else exposing a network adapter.
 
 ## Install
 
-### Ready-built bundle
+### Ready-built executable
 
-Download **`Aelivrya-win64.zip`** from [Releases](https://github.com/amirmff/Aelivrya/releases),
-extract it, and run **`Aelivrya\Aelivrya.exe`**. Accept the UAC prompt — administrator rights are
-required for ICS, the hotspot and firewall rules.
+Download **`Aelivrya.exe`** from [Releases](https://github.com/amirmff/Aelivrya/releases) and run
+it. Accept the UAC prompt — administrator rights are required for ICS, the hotspot and firewall
+rules. It is one self-contained file; nothing else to extract.
 
-No Python, no installer, no dependencies. The bundle is built from this repository by CI and
-attached to each release; the repository itself is plain Python source, nothing committed as a
-binary.
+The binary is built from this repository by CI and attached to each release; the repository itself
+is plain Python source, nothing committed as a binary.
 
 > The exe is **not code-signed**, so SmartScreen may warn on first launch
 > (*More info → Run anyway*). Some AV tools flag PyInstaller binaries; build from source if you
@@ -147,16 +146,15 @@ and re-evaluated every 15 seconds — a banned MAC that picks up a new lease is 
 The packaged app asks this repository's releases API on launch. When a newer version exists an
 `UPDATE x.y.z` chip appears in the header; it opens the release notes with **Download and restart**.
 
-The new build is downloaded to `%TEMP%`, its SHA-256 compared against the digest GitHub publishes
-for the archive, unpacked, and then a detached helper copies the files over the install folder with
-`robocopy /E` once the app exits — **`config.json` and `logs\` are left alone** — and restarts it.
+The new executable is downloaded to `%TEMP%`, its SHA-256 compared against the digest GitHub
+publishes, and a detached helper replaces the binary once the app exits and restarts it.
+
+The helper is launched with PyInstaller's `_PYI_*` / `_MEI*` variables stripped — otherwise the
+replacement process believes it is a onefile child whose parent has vanished and aborts with
+`invalid originating onefile parent process`.
 
 Running from source, offline, or rate-limited: the check silently does nothing. Nothing installs
 without your click.
-
-> Releases ship a **folder** bundle, not a single file. A onefile exe re-executes itself and
-> validates its parent process, which fails when an updater swaps the binary mid-flight
-> (`invalid originating onefile parent process`). The folder layout has no such handshake.
 
 <br clear="right">
 

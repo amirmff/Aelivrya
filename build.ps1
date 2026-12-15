@@ -20,7 +20,7 @@
 #>
 [CmdletBinding()]
 param(
-    [switch]$OneFile
+    [switch]$OneDir
 )
 
 $ErrorActionPreference = "Stop"
@@ -45,7 +45,7 @@ if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
 Write-Host "Stamping version resource..." -ForegroundColor Cyan
 & $python tools\make_version_info.py
 
-$mode = if ($OneFile) { "--onefile" } else { "--onedir" }
+$mode = if ($OneDir) { "--onedir" } else { "--onefile" }
 
 Write-Host "Building ($mode)..." -ForegroundColor Cyan
 & $python -m PyInstaller `
@@ -63,7 +63,7 @@ Write-Host "Building ($mode)..." -ForegroundColor Cyan
     main.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed." }
 
-if ($OneFile) {
+if (-not $OneDir) {
     $exe = Join-Path $root "dist\Aelivrya.exe"
     if (-not (Test-Path $exe)) { throw "Build finished but $exe is missing." }
     $size = [math]::Round((Get-Item $exe).Length / 1MB, 1)

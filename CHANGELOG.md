@@ -4,30 +4,32 @@ All notable changes to **Aelivrya** (formerly VPNShare). The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [semantic versioning](https://semver.org/).
 
-## [1.0.0] — unreleased
+## [1.0.1] — unreleased
+
+### Fixed
+
+- **In-app update crashed the relaunched binary** with
+  `Security validation failure: invalid originating onefile parent process (PID not found)!`.
+
+  Root cause: a PyInstaller onefile build exports `_PYI_*` / `_MEI*` variables to its child
+  process. The updater inherited that environment, so the replacement binary believed it was a
+  onefile child whose parent had already exited and aborted on its security check. The helper is
+  now launched with those variables stripped (`updater.clean_environment()`), and a regression test
+  covers it.
+
+- **The taskbar icon read as a tiny blob.** Two causes: `iconphoto()` was overriding the
+  multi-size `.ico` with a single 56 px bitmap, which Windows then resampled for the 16/24/32 px
+  surfaces; and the mark kept its roomy 128 px proportions at small sizes. `iconphoto` is gone, and
+  sizes ≤32 px are now full-bleed with a heavier arch and a larger aperture.
 
 ### Changed
 
-- **Releases now ship a folder build instead of a single file.** `Aelivrya-win64.zip` contains
-  `Aelivrya\Aelivrya.exe` plus `_internal\`. Extracting is still one click.
+- Releases are a **single `Aelivrya.exe`** again. The 1.0.0 folder bundle was withdrawn.
 
-  This fixes `Security validation failure: invalid originating onefile parent process (PID not
-  found)!` — a PyInstaller **onefile** bootloader check that fails when an updater replaces the
-  binary: the re-executed child validates its parent process and aborts if it cannot find it.
-  A folder build has no parent/child re-execution at all, so the failure mode disappears. It also
-  starts faster (nothing is extracted to `%TEMP%`) and is less likely to trip antivirus heuristics.
+## [1.0.0] — withdrawn
 
-- The updater installs a folder: it downloads the archive, checks the SHA-256, unpacks it, and a
-  detached helper copies the new files over the install directory with `robocopy /E` — which
-  overwrites program files but **leaves `config.json` and `logs\` untouched** — then restarts.
-- `build.ps1` defaults to the folder build and writes the zip; `-OneFile` still produces a single
-  exe for anyone who wants one (updates are not recommended for that layout).
-
-### Upgrade note
-
-Builds 0.9.x can only update to a release that has an `Aelivrya.exe` asset, so this transition is a
-manual one: download `Aelivrya-win64.zip`, extract it, run `Aelivrya\Aelivrya.exe`. Every release
-after this one updates in-app again.
+Published with a folder bundle (`Aelivrya-win64.zip`) as a workaround for the update crash.
+Superseded by 1.0.1, which fixes the underlying cause and ships one file. Deleted from Releases.
 
 ## [0.9.1] — released
 
