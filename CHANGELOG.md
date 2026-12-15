@@ -4,7 +4,32 @@ All notable changes to **Aelivrya** (formerly VPNShare). The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [semantic versioning](https://semver.org/).
 
-## [0.9.1] — unreleased
+## [1.0.0] — unreleased
+
+### Changed
+
+- **Releases now ship a folder build instead of a single file.** `Aelivrya-win64.zip` contains
+  `Aelivrya\Aelivrya.exe` plus `_internal\`. Extracting is still one click.
+
+  This fixes `Security validation failure: invalid originating onefile parent process (PID not
+  found)!` — a PyInstaller **onefile** bootloader check that fails when an updater replaces the
+  binary: the re-executed child validates its parent process and aborts if it cannot find it.
+  A folder build has no parent/child re-execution at all, so the failure mode disappears. It also
+  starts faster (nothing is extracted to `%TEMP%`) and is less likely to trip antivirus heuristics.
+
+- The updater installs a folder: it downloads the archive, checks the SHA-256, unpacks it, and a
+  detached helper copies the new files over the install directory with `robocopy /E` — which
+  overwrites program files but **leaves `config.json` and `logs\` untouched** — then restarts.
+- `build.ps1` defaults to the folder build and writes the zip; `-OneFile` still produces a single
+  exe for anyone who wants one (updates are not recommended for that layout).
+
+### Upgrade note
+
+Builds 0.9.x can only update to a release that has an `Aelivrya.exe` asset, so this transition is a
+manual one: download `Aelivrya-win64.zip`, extract it, run `Aelivrya\Aelivrya.exe`. Every release
+after this one updates in-app again.
+
+## [0.9.1] — released
 
 ### Changed
 

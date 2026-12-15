@@ -41,7 +41,10 @@ def _grad(t):
 
 
 def render_mark(size: int) -> Image.Image:
-    s = size / 128.0
+    # Small sizes need a bolder, edge-to-edge mark: the arch is unreadable when it
+    # keeps the roomy 128px proportions inside a 16px tile.
+    compact = size <= 32
+    s = size / (96.0 if compact else 128.0)
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
 
     grad = Image.new("RGB", (size, size))
@@ -51,13 +54,18 @@ def render_mark(size: int) -> Image.Image:
             px[x, y] = _grad((x + y) / (2.0 * (size - 1)))
 
     mask = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(
-        [6 * s, 6 * s, 122 * s, 122 * s], radius=30 * s, fill=255
-    )
+    if compact:
+        ImageDraw.Draw(mask).rounded_rectangle(
+            [0, 0, size - 1, size - 1], radius=size * 0.24, fill=255
+        )
+    else:
+        ImageDraw.Draw(mask).rounded_rectangle(
+            [6 * s, 6 * s, 122 * s, 122 * s], radius=30 * s, fill=255
+        )
     img.paste(grad, (0, 0), mask)
 
     draw = ImageDraw.Draw(img)
-    width = max(int(round(11 * s)), 1)
+    width = max(int(round((15 if compact else 11) * s)), 1)
     cap = width / 2.0
 
     draw.arc([38 * s, 42 * s, 90 * s, 94 * s], start=180, end=360, fill=DARK, width=width)
@@ -157,7 +165,7 @@ for scale in (1.0, 1.25, 1.5):
         dial_face(size, ring, with_ring).save(ASSETS / f"dial-{label}-{size}.png")
 
 write_ico(ASSETS / "app.ico", [16, 20, 24, 32, 40, 48, 64, 96, 128, 256])
-for size in (56, 72, 88, 112, 128, 256):
+for size in (16, 24, 32, 48, 56, 64, 72, 88, 112, 128, 256):
     render_mark(size).save(ASSETS / f"icon-{size}.png")
 
 print("assets:", len(list(ASSETS.glob("*.png"))), "pngs")

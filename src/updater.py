@@ -2,9 +2,15 @@
 
 Flow: ``check()`` asks the GitHub API for the latest release, compares it with the
 running version, and returns the release notes plus the asset URL. ``install()``
-downloads the asset, verifies its digest when GitHub provides one, then hands the
-swap to a detached PowerShell helper that waits for this process to exit before
-replacing the executable and restarting it.
+downloads the archive, verifies its digest when GitHub provides one, unpacks it to a
+temp directory, then hands the swap to a detached PowerShell helper that waits for
+this process to exit before copying the new files over the install folder and
+restarting the app.
+
+The release asset is a folder archive (``Aelivrya-win64.zip``) rather than a single
+file: PyInstaller's onefile bootloader re-executes itself and validates its parent
+process, which fails when the binary is swapped by an updater. A folder build has no
+such handshake, starts faster and is less likely to trip antivirus heuristics.
 
 The URL can be overridden with ``AELIVRYA_UPDATE_API`` so the flow can be tested
 against a local fixture.
@@ -20,17 +26,18 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Callable, Optional
 
 REPO = "amirmff/Aelivrya"
 API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
-ASSET_NAME = "Aelivrya.exe"
+ASSET_NAME = "Aelivrya-win64.zip"
 USER_AGENT = "Aelivrya-Updater"
 
 
 def parse_version(value: str) -> tuple[int, ...]:
-    """'v0.7.0' -> (0, 7, 0). Non-numeric parts are ignored."""
+    """'v0.9.0' -> (0, 9, 0). Non-numeric parts are ignored."""
     parts = re.findall(r"\d+", value or "")
     return tuple(int(p) for p in parts[:3]) if parts else (0,)
 
@@ -82,10 +89,10 @@ def _sha256(path: Path) -> str:
 
 
 def download(url: str, progress: Optional[Callable[[int, int], None]] = None) -> Path:
-    """Download the release asset to a temp file and return its path."""
-    target = Path(tempfile.gettempdir()) / "Aelivrya-update.exe"
+    """Download the release archive to a temp file and return its path."""
+    target = Path(tempfile.gettempdir()) / "Aelivrya-update.zip"
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=60) as response, open(target, "wb") as handle:
+    with urllib.request.urlopen(request, timeout=120) as response, open(target, "wb") as handle:
         total = int(response.headers.get("Content-Length") or 0)
         done = 0
         while True:
@@ -106,12 +113,27 @@ def verify(path: Path, digest: str) -> bool:
     return _sha256(path).lower() == digest.split(":", 1)[1].strip().lower()
 
 
-def install(asset_path: Path, restart: bool = True) -> None:
-    """Replace this executable once the process exits, then relaunch it."""
+def unpack(archive: Path) -> Path:
+    """Extract the folder archive and return the directory that holds Aelivrya.exe."""
+    staging = Path(tempfile.mkdtemp(prefix="aelivrya-update-"))
+    with zipfile.ZipFile(archive) as bundle:
+        bundle.extractall(staging)
+
+    for candidate in (staging / "Aelivrya", staging):
+        if (candidate / "Aelivrya.exe").exists():
+            return candidate
+    for found in staging.rglob("Aelivrya.exe"):
+        return found.parent
+    raise RuntimeError("The update archive has no Aelivrya.exe")
+
+
+def install(source_dir: Path, restart: bool = True) -> None:
+    """Copy the unpacked build over this install once the process exits, then relaunch."""
     exe = Path(sys.executable).resolve()
     if not getattr(sys, "frozen", False):
-        raise RuntimeError("Updates can only be installed from the packaged executable")
+        raise RuntimeError("Updates can only be installed from the packaged build")
 
+    target = exe.parent
     helper = Path(tempfile.gettempdir()) / "aelivrya-update.ps1"
     helper.write_text(
         "$ErrorActionPreference = 'SilentlyContinue'\n"
@@ -119,8 +141,10 @@ def install(asset_path: Path, restart: bool = True) -> None:
         "while (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue) {\n"
         "    Start-Sleep -Milliseconds 400\n"
         "}\n"
-        f'Move-Item -LiteralPath "{asset_path}" -Destination "{exe}" -Force\n'
+        # /E copies new and changed files, leaving config.json and logs untouched
+        f'robocopy "{source_dir}" "{target}" /E /NFL /NDL /NJH /NJS /NP | Out-Null\n'
         + (f'Start-Process -FilePath "{exe}"\n' if restart else "")
+        + "Start-Sleep -Seconds 2\n"
         + "Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force\n",
         encoding="utf-8",
     )
@@ -138,4 +162,5 @@ def install(asset_path: Path, restart: bool = True) -> None:
         ],
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         close_fds=True,
+        cwd=str(Path(tempfile.gettempdir())),
     )

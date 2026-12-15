@@ -48,12 +48,13 @@ Xray/sing-box TUN, Tailscale, or anything else exposing a network adapter.
 
 ## Install
 
-### Ready-built executable
+### Ready-built bundle
 
-Download **`Aelivrya.exe`** from [Releases](https://github.com/amirmff/Aelivrya/releases) and run it.
-Accept the UAC prompt — administrator rights are required for ICS, the hotspot and firewall rules.
+Download **`Aelivrya-win64.zip`** from [Releases](https://github.com/amirmff/Aelivrya/releases),
+extract it, and run **`Aelivrya\Aelivrya.exe`**. Accept the UAC prompt — administrator rights are
+required for ICS, the hotspot and firewall rules.
 
-No Python, no installer, no dependencies. The binary is built from this repository by CI and
+No Python, no installer, no dependencies. The bundle is built from this repository by CI and
 attached to each release; the repository itself is plain Python source, nothing committed as a
 binary.
 
@@ -146,11 +147,16 @@ and re-evaluated every 15 seconds — a banned MAC that picks up a new lease is 
 The packaged app asks this repository's releases API on launch. When a newer version exists an
 `UPDATE x.y.z` chip appears in the header; it opens the release notes with **Download and restart**.
 
-The new executable is downloaded to `%TEMP%`, its SHA-256 compared against the digest GitHub
-publishes for the asset, and a detached helper swaps it in after the app exits, then relaunches.
+The new build is downloaded to `%TEMP%`, its SHA-256 compared against the digest GitHub publishes
+for the archive, unpacked, and then a detached helper copies the files over the install folder with
+`robocopy /E` once the app exits — **`config.json` and `logs\` are left alone** — and restarts it.
 
 Running from source, offline, or rate-limited: the check silently does nothing. Nothing installs
 without your click.
+
+> Releases ship a **folder** bundle, not a single file. A onefile exe re-executes itself and
+> validates its parent process, which fails when an updater swaps the binary mid-flight
+> (`invalid originating onefile parent process`). The folder layout has no such handshake.
 
 <br clear="right">
 
@@ -198,14 +204,14 @@ hint and a Dismiss action rather than a message that disappears.
 ## Build
 
 ```powershell
-.\build.ps1           # single file  → dist\Aelivrya.exe
-.\build.ps1 -OneDir   # folder build → dist\Aelivrya\
+.\build.ps1           # folder bundle → dist\Aelivrya-win64.zip
+.\build.ps1 -OneFile  # single exe    → dist\Aelivrya.exe
 ```
 
-The single-file build embeds the UAC admin manifest, the version resource and the `customtkinter`
-assets. The folder build starts faster (nothing extracted to `%TEMP%`).
+The bundle embeds the UAC admin manifest, the Windows version resource and the `customtkinter`
+assets. The folder layout starts faster (nothing extracted to `%TEMP%`) and is what releases ship.
 
-Every tag push builds the exe on GitHub Actions and attaches it to the release. The workflow also
+Every tag push builds the bundle on GitHub Actions and attaches it to the release. The workflow also
 **fails if `src/version.py` does not match the tag**, so a release can never misreport its version.
 
 ## Project layout
