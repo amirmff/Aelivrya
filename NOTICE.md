@@ -13,8 +13,12 @@ Credit is kept in the source, the README and the application itself.
 - Bug fixes: the proxy-mode relay crash, hotspot SSID reporting, hotspot config verification,
   and "Stop sharing" leaving the hotspot running (see [CHANGELOG.md](CHANGELOG.md))
 - Rebranding as Aelivrya, including the UI wordmark, footer credit and assets
-- Build tooling: `build.ps1`, the GitHub Actions workflow, `requirements-dev.txt`
+- Build tooling: the GitHub Actions workflow and release automation (1.x `build.ps1` + PyInstaller,
+  2.x Cargo + native resources)
 - Documentation
+- **Aelivrya 2.0** — a ground-up native rewrite in Rust + egui: direct WinRT tethering and Win32
+  firewall/adapter calls, a DirectX 12 renderer, a native self-updater and a single self-contained
+  executable. The Python/Tk 1.x sources remain available at tag `v1.0.1`.
 
 ## Licence status — please read
 

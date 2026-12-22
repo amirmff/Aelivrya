@@ -1,13 +1,15 @@
-venv/
-.venv/
-__pycache__/
-*.py[cod]
-*.spec
-build/
-dist/
+# Rust build output
+/target
+/target-test
+/target-release
+**/*.rs.bk
+
+# Local runtime state written beside the exe
 config.json
 logs/
 *.log
+
+# Editor / OS
 .idea/
 .vscode/
 .DS_Store

@@ -4,7 +4,41 @@ All notable changes to **Aelivrya** (formerly VPNShare). The format follows
 [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [semantic versioning](https://semver.org/).
 
-## [1.0.1] — unreleased
+## [2.0.0] — 2026-12-23
+
+**Aelivrya is now a native application.** Version 2.0 is a ground-up rewrite in Rust + egui:
+direct WinRT and Win32 calls, a DirectX 12 renderer, and one self-contained `Aelivrya.exe` with
+no Python and no PyInstaller. The 1.x Python/Tk line remains available at tag `v1.0.1`.
+
+### Added
+
+- **Native shell** — egui interface drawn on DirectX 12 (wgpu), OpenGL (`--glow`) as a fallback;
+  per-monitor-v2 DPI awareness, custom title bar and eight-way resize grips.
+- **WinRT tethering control** — configure the access point (SSID, password, band), start/stop and
+  read the state back; the adapter that actually holds `192.168.137.1` is reported.
+- **Two source modes** — a VPN adapter resolved by interface GUID to its `ConnectionProfile`, or
+  an HTTP/`CONNECT` relay that forwards to the configured upstream proxy.
+- **Devices and access** — live client list, kick, ban, allow, device limit, MAC whitelist,
+  "only listed MACs" and direct MAC lists; pure, unit-tested policy enforced with `INetFwPolicy2`.
+- **Traffic** — per-interface totals and rates from `GetIfTable2`, with a 90-second sparkline.
+- **Diagnostics** — in-app panel plus `--diagnose` / `--probe`; logs renderer and third-party
+  graphics hook modules.
+- **Updates** — GitHub release check, SHA-256 verification and a self-replace helper.
+- **CLI** — `--probe`, `--diagnose`, `--start`, `--stop`, `--relay`, `--check-update`, `--glow`, …
+- **Interface details** — password reveal eye toggle; properly sized Devices / Traffic /
+  Diagnostics dialogs; the form reads SOURCE → HOTSPOT → NETWORK NAME → PASSWORD on a 29 px grid.
+
+### Changed
+
+- The Python/Tk 1.x sources were replaced on `main`; they remain at tag `v1.0.1`.
+- Build is `cargo build --release`; CI runs `cargo test` and attaches `Aelivrya.exe` to the release.
+- `README.md` rewritten as the product page, with a new banner, screenshots and design notes.
+
+### Removed
+
+- PyInstaller packaging and the customtkinter UI.
+
+## [1.0.1] — 2026-12-15
 
 ### Fixed
 
