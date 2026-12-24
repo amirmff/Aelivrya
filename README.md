@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/banner.png" width="100%" alt="Aelivrya — share one VPN connection with every device on your Windows hotspot">
+  <img src="docs/banner.png" width="100%" alt="Aelivrya — share a VPN connection over your Windows Wi-Fi hotspot with WireGuard, OpenVPN or a local proxy">
 </div>
 
 <p align="center">
@@ -10,20 +10,26 @@
   <img src="https://img.shields.io/github/downloads/amirmff/Aelivrya/total?style=for-the-badge&label=downloads&color=7C6CF0" alt="Downloads">
 </p>
 
+<h1 align="center">Aelivrya — share your VPN over a Windows hotspot</h1>
+
 <p align="center"><b>One VPN. Every device on your hotspot.</b><br>
 A native Windows app that shares a VPN connection — or a local proxy — with every phone, tablet and laptop that joins your Wi-Fi hotspot.</p>
 
 <p align="center">
   <a href="https://github.com/amirmff/Aelivrya/releases/latest"><b>Download</b></a> ·
+  <a href="https://amirmff.github.io/Aelivrya/">Website</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#screenshots">Screenshots</a> ·
+  <a href="#faq">FAQ</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="docs/DESIGN.md">Design notes</a>
 </p>
 
 ---
 
-**Aelivrya** shares one VPN connection — or a local proxy — with every phone, tablet and laptop that joins your Windows hotspot. Windows' built-in Mobile Hotspot shares your physical uplink, not your tunnel; Aelivrya makes your VPN the thing hotspot clients use.
+**Aelivrya** shares a VPN connection over your Windows Wi-Fi hotspot, so every phone, tablet, console or laptop that joins gets the tunnelled internet — WireGuard, OpenVPN, Xray/sing-box TUN, Tailscale, or any VPN client that exposes a network adapter. If your VPN client only offers a local HTTP proxy, Aelivrya can share that too.
+
+Windows' built-in Mobile Hotspot shares your physical uplink, not your tunnel; Aelivrya makes your VPN the thing hotspot clients use. It is not a VPN client itself — it shares one that is already connected on your PC, so in VPN mode there is nothing to configure on the client.
 
 **Version 2.0 is a ground-up native rebuild** of the original Python/Tk app: direct WinRT and Win32 calls, a DirectX 12 renderer, and one self-contained `.exe` with no Python, no PowerShell and no runtime to install. The 1.x Python/Tk line remains available at tag [`v1.0.1`](https://github.com/amirmff/Aelivrya/tree/v1.0.1).
 
@@ -184,6 +190,29 @@ That freeze is a live-kernel TDR (`LKD_0x141_Tdr:…amdkmdag.sys`) — the displ
 4. If DirectX 12 cannot start, try `--glow` (or `AELIVRYA_RENDERER=glow`) for the OpenGL fallback.
 
 The app logs the active `Renderer:` and any third-party overlay hook modules it sees at startup. Logs live in `logs\aelivrya_<timestamp>.log` beside the exe; the last 20 sessions are kept.
+
+## FAQ
+
+**How do I share my VPN connection over a Windows hotspot?**
+Connect the VPN on your PC, open Aelivrya, pick your VPN adapter as **SOURCE** and your Wi-Fi adapter (or **Auto**) as **HOTSPOT**, set a network name and password (8+ characters), then press **Start sharing**. Join the hotspot from the other device — in VPN mode the client needs no extra setup.
+
+**Which VPN clients work with Aelivrya?**
+Any VPN client that exposes a Windows network adapter: WireGuard, OpenVPN (TAP/TUN), Xray/sing-box TUN, Tailscale and similar. If your client only offers a local HTTP proxy (for example Clash, v2rayN or Hiddify in system-proxy mode), use **proxy mode** and set the client's HTTP proxy to the `RELAY` address shown in the app.
+
+**Does Aelivrya work on Windows 10 and Windows 11?**
+Yes — Windows 10 or 11, 64-bit, with a Wi-Fi adapter that supports Windows Mobile Hotspot. You need administrator rights, and a VPN adapter or local proxy to share.
+
+**Is it free?**
+Yes. Aelivrya is free, open source and MIT-licensed. No accounts, no telemetry, no upsell. If it saves you time, a ⭐ on GitHub helps other people find it.
+
+**Why does it need administrator rights?**
+Starting the Mobile Hotspot, adding the `Aelivrya Block`/`Aelivrya Proxy Relay` firewall rules and binding the relay all require an elevated token. The exe embeds a `requireAdministrator` manifest, so Windows asks up front.
+
+**My phone is connected to the hotspot but has no internet — what should I check?**
+In VPN mode, confirm the VPN adapter is up and reports a live connection profile, then check the log strip. In proxy mode, make sure the client's HTTP proxy is set to the `RELAY` address shown in the app and that the upstream proxy in the **SOURCE** field is reachable on this PC.
+
+**Does it work with a proxy-only VPN that has no TUN adapter?**
+Yes — that is what **proxy mode** is for: the built-in relay forwards HTTP and `CONNECT` traffic to your upstream proxy, so it still leaves through the tunnel.
 
 ## Privacy
 
